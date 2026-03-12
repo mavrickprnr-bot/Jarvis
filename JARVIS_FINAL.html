@@ -1,0 +1,2096 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="apple-mobile-web-app-title" content="JARVIS"/>
+  <meta name="theme-color" content="#060608"/>
+  <title>J.A.R.V.I.S.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet"/>
+  <style>
+    :root{
+      --bg:#060608;--surface:#0a0c10;--panel:#0d1117;--ring:#1c2230;
+      --red:#e8212a;--red2:#ff4444;--gold:#c9a84c;--gold2:#f0c040;
+      --cyan:#00d4ff;--green:#00ff9d;--text:#d4dde8;--muted:#3a4555;
+      --safe-top:env(safe-area-inset-top);--safe-bottom:env(safe-area-inset-bottom);
+    }
+    *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+    html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Rajdhani',sans-serif;overflow:hidden;user-select:none;}
+    body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+      background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.07) 2px,rgba(0,0,0,.07) 4px);opacity:.4;}
+    #canvas{position:fixed;inset:0;z-index:1;opacity:.5;}
+    #app{position:relative;z-index:2;height:100dvh;display:flex;flex-direction:column;
+      padding-top:max(var(--safe-top),18px);padding-bottom:max(var(--safe-bottom),14px);
+      transition:opacity .8s,filter .8s;}
+    #app.sleeping{opacity:.25;filter:brightness(.4) saturate(.2);}
+
+    /* SLEEP SCREEN */
+    #sleep-screen{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;
+      align-items:center;justify-content:center;gap:20px;
+      background:rgba(6,6,8,.92);backdrop-filter:blur(6px);
+      opacity:0;pointer-events:none;transition:opacity .8s;}
+    #sleep-screen.active{opacity:1;pointer-events:all;}
+    .sleep-logo{font-size:42px;font-weight:700;letter-spacing:10px;
+      background:linear-gradient(90deg,rgba(232,33,42,.4),rgba(201,168,76,.4));
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+    .sleep-hint{font-family:'Share Tech Mono',monospace;font-size:10px;letter-spacing:3px;
+      color:rgba(58,69,85,.8);animation:sleepPulse 3s ease-in-out infinite;}
+    @keyframes sleepPulse{0%,100%{opacity:.3;}50%{opacity:.8;}}
+    .sleep-arc{width:60px;height:60px;border-radius:50%;
+      border:1px solid rgba(232,33,42,.2);
+      box-shadow:0 0 20px rgba(232,33,42,.08);
+      display:flex;align-items:center;justify-content:center;}
+    .sleep-dot{width:8px;height:8px;border-radius:50%;background:rgba(232,33,42,.3);
+      animation:sleepPulse 3s ease-in-out infinite;}
+
+    /* HEADER */
+    header{display:flex;align-items:center;justify-content:space-between;padding:0 20px 10px;}
+    .logo-wrap{display:flex;flex-direction:column;gap:1px;}
+    .logo{font-size:28px;font-weight:700;letter-spacing:8px;line-height:1;
+      background:linear-gradient(90deg,var(--red),var(--gold));
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+    .logo-sub{font-family:'Share Tech Mono',monospace;font-size:7px;letter-spacing:3px;color:var(--muted);}
+    .status-pill{font-family:'Share Tech Mono',monospace;font-size:9px;letter-spacing:2px;
+      color:var(--cyan);background:rgba(0,212,255,.07);border:1px solid rgba(0,212,255,.18);
+      padding:5px 11px;border-radius:4px;transition:all .3s;}
+    .status-pill.listening{background:rgba(232,33,42,.12);border-color:rgba(232,33,42,.4);
+      color:var(--red2);animation:blink .8s infinite;}
+    .status-pill.thinking{background:rgba(201,168,76,.1);border-color:rgba(201,168,76,.35);color:var(--gold);}
+    .status-pill.wake{background:rgba(0,212,255,.1);border-color:rgba(0,212,255,.4);color:var(--cyan);animation:blink .5s infinite;}
+    .status-pill.rejected{background:rgba(232,33,42,.15);border-color:rgba(232,33,42,.5);color:var(--red2);}
+    .status-pill.action{background:rgba(0,255,157,.1);border-color:rgba(0,255,157,.35);color:var(--green);}
+    @keyframes blink{0%,100%{opacity:1;}50%{opacity:.3;}}
+
+    /* SEC BADGE */
+    #sec-badge{display:flex;align-items:center;gap:8px;padding:2px 20px 7px;
+      font-family:'Share Tech Mono',monospace;font-size:9px;letter-spacing:2px;
+      border-bottom:1px solid rgba(28,34,48,.8);}
+    .sec-dot{width:5px;height:5px;border-radius:50%;background:var(--muted);transition:background .4s;}
+    .sec-dot.on{background:var(--gold);box-shadow:0 0 7px var(--gold);}
+    .sec-label{color:var(--muted);}
+
+    /* HUD BARS */
+    .hud-bars{display:flex;gap:3px;padding:5px 20px;}
+    .hbar{flex:1;height:2px;background:var(--ring);border-radius:1px;overflow:hidden;}
+    .hbar-fill{height:100%;background:linear-gradient(90deg,var(--red),var(--gold));
+      animation:hbarA 3s ease-in-out infinite alternate;}
+    .hbar:nth-child(2) .hbar-fill{animation-delay:.4s;}
+    .hbar:nth-child(3) .hbar-fill{animation-delay:.8s;}
+    .hbar:nth-child(4) .hbar-fill{animation-delay:1.2s;}
+    .hbar:nth-child(5) .hbar-fill{animation-delay:1.6s;}
+    @keyframes hbarA{from{width:15%;}to{width:92%;}}
+
+    /* CONVERSATION */
+    #conversation{flex:1;overflow-y:auto;padding:6px 16px;display:flex;flex-direction:column;
+      gap:11px;scroll-behavior:smooth;-webkit-overflow-scrolling:touch;}
+    #conversation::-webkit-scrollbar{display:none;}
+    .msg{max-width:92%;padding:10px 14px;border-radius:5px;font-size:14px;line-height:1.6;
+      animation:msgIn .3s cubic-bezier(.22,1,.36,1) both;font-weight:500;}
+    @keyframes msgIn{from{opacity:0;transform:translateX(8px);}to{opacity:1;transform:none;}}
+    .msg.user{align-self:flex-end;
+      background:linear-gradient(135deg,rgba(232,33,42,.18),rgba(201,168,76,.12));
+      border:1px solid rgba(201,168,76,.28);color:var(--gold2);
+      border-radius:5px 5px 2px 5px;font-weight:600;letter-spacing:.4px;}
+    .msg.bot{align-self:flex-start;background:rgba(13,17,23,.95);
+      border:1px solid rgba(0,212,255,.14);color:var(--text);
+      border-radius:5px 5px 5px 2px;font-family:'Share Tech Mono',monospace;font-size:12px;line-height:1.65;}
+    .msg.bot::before{content:'J ▸ ';color:var(--cyan);opacity:.65;}
+    .msg.system{align-self:center;font-size:9px;font-family:'Share Tech Mono',monospace;
+      letter-spacing:2px;color:var(--muted);background:transparent;padding:2px 0;}
+    .msg.action-msg{align-self:flex-start;background:rgba(0,255,157,.06);
+      border:1px solid rgba(0,255,157,.22);color:var(--green);
+      border-radius:5px;font-family:'Share Tech Mono',monospace;font-size:11px;padding:8px 13px;}
+    .msg.rejected-msg{align-self:center;font-size:10px;font-family:'Share Tech Mono',monospace;
+      color:var(--red2);background:rgba(232,33,42,.08);border:1px solid rgba(232,33,42,.25);
+      border-radius:4px;padding:7px 14px;letter-spacing:1.5px;}
+
+    /* ARC REACTOR */
+    #orb-section{display:flex;flex-direction:column;align-items:center;padding:6px 0 12px;gap:12px;}
+    #arc-reactor{position:relative;width:124px;height:124px;}
+    .arc-ring{position:absolute;border-radius:50%;border:1px solid transparent;}
+    .arc-ring:nth-child(1){inset:0;border-top-color:var(--red);border-right-color:var(--red);animation:spin 5s linear infinite;}
+    .arc-ring:nth-child(2){inset:8px;border-bottom-color:var(--gold);border-left-color:var(--gold);animation:spin 7s linear infinite reverse;}
+    .arc-ring:nth-child(3){inset:16px;border-top-color:rgba(0,212,255,.5);animation:spin 3s linear infinite;}
+    .arc-ring:nth-child(4){inset:24px;border-right-color:var(--gold);border-bottom-color:var(--red);animation:spin 9s linear infinite reverse;}
+    @keyframes spin{from{transform:rotate(0);}to{transform:rotate(360deg);}}
+    .arc-ring.fast{animation-duration:.7s!important;}
+    #mic-btn{position:absolute;inset:31px;border-radius:50%;
+      background:radial-gradient(circle at 38% 38%,#1a0f0f,#060608);border:none;cursor:pointer;
+      display:flex;align-items:center;justify-content:center;transition:transform .2s,box-shadow .3s;
+      box-shadow:0 0 20px rgba(232,33,42,.22),0 0 40px rgba(201,168,76,.08),inset 0 1px 0 rgba(255,255,255,.04);}
+    #mic-btn:active{transform:scale(.9);}
+    #mic-btn.listening{box-shadow:0 0 35px rgba(232,33,42,.6),0 0 70px rgba(232,33,42,.2);}
+    #mic-btn.wake-ok{box-shadow:0 0 35px rgba(0,212,255,.5),0 0 70px rgba(0,212,255,.15);}
+    .reactor-core{width:100%;height:100%;border-radius:50%;
+      background:radial-gradient(circle,rgba(232,33,42,.38) 0%,rgba(201,168,76,.12) 50%,transparent 70%);
+      display:flex;align-items:center;justify-content:center;animation:corePulse 2.5s ease-in-out infinite;}
+    @keyframes corePulse{0%,100%{opacity:.65;}50%{opacity:1;}}
+    .reactor-core svg{width:22px;height:22px;filter:drop-shadow(0 0 5px var(--red));}
+    #hint{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:2px;text-align:center;}
+
+    /* THINKING */
+    .thinking-msg{display:flex;gap:6px;padding:13px 14px!important;align-items:center;}
+    .thinking-msg::before{content:'J ▸ ';color:var(--cyan);opacity:.6;font-family:'Share Tech Mono',monospace;font-size:12px;}
+    .dot{width:6px;height:6px;background:var(--gold);border-radius:1px;animation:dotB 1.2s infinite;}
+    .dot:nth-child(2){animation-delay:.2s;background:var(--red);}
+    .dot:nth-child(3){animation-delay:.4s;background:var(--cyan);}
+    @keyframes dotB{0%,80%,100%{transform:scaleY(1);opacity:.3;}40%{transform:scaleY(1.8);opacity:1;}}
+
+    /* ACTION CONFIRM BUTTON */
+    .action-confirm-btn{display:inline-flex;align-items:center;gap:8px;margin-top:6px;
+      background:linear-gradient(135deg,var(--red),var(--gold));border:none;
+      border-radius:4px;padding:8px 16px;font-family:'Rajdhani',sans-serif;
+      font-weight:700;font-size:12px;letter-spacing:2px;color:#060608;cursor:pointer;}
+    .action-confirm-btn:active{opacity:.85;}
+
+    /* OVERLAYS */
+    .overlay{position:fixed;inset:0;z-index:100;background:rgba(6,6,8,.97);
+      display:flex;align-items:center;justify-content:center;padding:24px;backdrop-filter:blur(12px);}
+    .overlay.hidden{display:none;}
+    .card{width:100%;max-width:400px;background:var(--panel);
+      border:1px solid rgba(201,168,76,.2);border-top:2px solid var(--gold);
+      border-radius:4px;padding:24px 20px;display:flex;flex-direction:column;gap:16px;
+      max-height:90dvh;overflow-y:auto;}
+    .card::-webkit-scrollbar{display:none;}
+    .card h2{font-size:18px;font-weight:700;letter-spacing:5px;
+      background:linear-gradient(90deg,var(--red),var(--gold));
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+    .card p{font-family:'Share Tech Mono',monospace;font-size:11px;line-height:1.8;color:var(--muted);}
+    .card p a{color:var(--cyan);text-decoration:none;}
+    .inp{background:var(--bg);border:1px solid var(--ring);border-radius:3px;
+      padding:12px 14px;color:var(--text);font-family:'Share Tech Mono',monospace;font-size:12px;
+      outline:none;width:100%;transition:border-color .2s;}
+    .inp:focus{border-color:var(--gold);}
+    .btn{border:none;border-radius:3px;padding:13px;font-family:'Rajdhani',sans-serif;
+      font-weight:700;font-size:13px;letter-spacing:3px;cursor:pointer;
+      transition:opacity .2s,transform .15s;color:#fff;width:100%;}
+    .btn:active{transform:scale(.97);opacity:.9;}
+    .btn-p{background:linear-gradient(135deg,var(--red),var(--gold));color:#060608!important;}
+    .btn-g{background:linear-gradient(135deg,#00c97a,#00ff9d);color:#060608!important;}
+    .btn-d{background:linear-gradient(135deg,#aa0000,#e8212a);}
+    .btn-o{background:transparent;border:1px solid var(--ring);color:var(--muted)!important;font-size:11px!important;}
+
+    /* ENROLL */
+    .enroll-step{display:flex;align-items:center;gap:10px;padding:9px 12px;
+      background:var(--bg);border-radius:3px;border:1px solid var(--ring);}
+    .sn{width:24px;height:24px;border-radius:2px;display:flex;align-items:center;
+      justify-content:center;font-size:10px;font-weight:700;flex-shrink:0;
+      background:var(--ring);color:var(--muted);transition:all .3s;}
+    .sn.done{background:var(--gold);color:#060608;}
+    .sn.active{background:var(--red);color:#fff;animation:blink .8s infinite;}
+    .step-txt{font-family:'Share Tech Mono',monospace;font-size:10.5px;color:var(--muted);line-height:1.4;}
+    .step-txt.active{color:var(--text);}
+    .prog-wrap{height:2px;background:var(--ring);border-radius:1px;overflow:hidden;}
+    .prog-bar{height:100%;background:linear-gradient(90deg,var(--red),var(--gold));width:0%;transition:width .3s;}
+    #sens-slider{width:100%;accent-color:var(--gold);}
+
+    /* GUEST BADGE */
+    #guest-badge{display:none;align-items:center;gap:8px;padding:5px 14px;
+      background:rgba(0,212,255,.07);border-bottom:1px solid rgba(0,212,255,.15);
+      font-family:'Share Tech Mono',monospace;font-size:9px;letter-spacing:2px;color:var(--cyan);}
+    #guest-badge.visible{display:flex;}
+    .guest-dot{width:5px;height:5px;border-radius:50%;background:var(--cyan);
+      box-shadow:0 0 6px var(--cyan);animation:blink 1.2s infinite;}
+    .guest-lock{margin-left:auto;background:rgba(232,33,42,.12);border:1px solid rgba(232,33,42,.3);
+      border-radius:3px;padding:2px 8px;font-size:8px;color:var(--red2);letter-spacing:1.5px;}
+
+    /* CODE 25 — COMFORT PROTOCOL */
+    #code25-overlay{position:fixed;inset:0;z-index:998;
+      background:radial-gradient(ellipse at center, #050810 0%, #020305 100%);
+      display:flex;align-items:center;justify-content:center;
+      opacity:0;transition:opacity 1.2s ease;pointer-events:all;}
+    #code25-inner{display:flex;flex-direction:column;align-items:center;
+      gap:28px;padding:30px 24px;width:92%;max-width:400px;text-align:center;}
+    #code25-top{display:flex;flex-direction:column;gap:4px;}
+    #code25-label{font-family:'Share Tech Mono',monospace;font-size:11px;letter-spacing:4px;
+      color:rgba(0,212,255,.5);}
+    #code25-sub{font-family:'Rajdhani',sans-serif;font-size:30px;font-weight:700;letter-spacing:6px;
+      background:linear-gradient(90deg,var(--cyan),#00ff9d);
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+      animation:gentlePulse 3s ease-in-out infinite;}
+    @keyframes gentlePulse{0%,100%{opacity:.8;}50%{opacity:1;}}
+    #breath-container{display:flex;flex-direction:column;align-items:center;gap:14px;}
+    #breath-circle{width:140px;height:140px;border-radius:50%;
+      border:1.5px solid rgba(0,212,255,.4);
+      display:flex;align-items:center;justify-content:center;
+      transition:transform 4s ease-in-out, box-shadow 4s ease-in-out, border-color 4s ease-in-out;
+      box-shadow:0 0 30px rgba(0,212,255,.3);}
+    #breath-text{font-family:'Share Tech Mono',monospace;font-size:11px;letter-spacing:3px;
+      color:var(--cyan);transition:color 4s;}
+    #breath-instruction{font-family:'Share Tech Mono',monospace;font-size:9px;letter-spacing:2px;
+      color:rgba(58,69,85,.7);}
+    #code25-msg-area{font-family:'Rajdhani',sans-serif;font-size:17px;font-weight:500;
+      color:rgba(212,221,232,.9);line-height:1.7;letter-spacing:.3px;
+      min-height:60px;transition:opacity .4s;opacity:0;
+      text-shadow:0 0 20px rgba(0,212,255,.1);}
+    .c25-btn{border:none;border-radius:30px;padding:13px 24px;font-family:'Rajdhani',sans-serif;
+      font-weight:700;font-size:13px;letter-spacing:2px;cursor:pointer;
+      transition:opacity .2s,transform .15s;}
+    .c25-btn:active{transform:scale(.96);opacity:.85;}
+    .c25-talk{background:rgba(0,212,255,.12);border:1px solid rgba(0,212,255,.3);color:var(--cyan);}
+    .c25-close{background:rgba(0,255,157,.1);border:1px solid rgba(0,255,157,.25);color:var(--green);}
+    #code25-actions{display:flex;flex-direction:column;gap:10px;width:100%;}
+
+    /* SELF-DESTRUCT */
+    #destruct-overlay{position:fixed;inset:0;z-index:999;background:#000;
+      display:flex;align-items:center;justify-content:center;
+      animation:destructIn .4s ease;}
+    @keyframes destructIn{from{opacity:0;}to{opacity:1;}}
+    #destruct-inner{display:flex;flex-direction:column;align-items:center;gap:20px;padding:30px;width:90%;max-width:380px;}
+    #destruct-logo{font-family:'Rajdhani',sans-serif;font-size:32px;font-weight:700;letter-spacing:8px;
+      background:linear-gradient(90deg,#e8212a,#c9a84c);-webkit-background-clip:text;-webkit-text-fill-color:transparent;
+      animation:destructPulse .5s infinite;}
+    @keyframes destructPulse{0%,100%{opacity:1;}50%{opacity:.4;}}
+    #destruct-label{font-family:'Share Tech Mono',monospace;font-size:11px;letter-spacing:3px;color:#ff4444;text-align:center;}
+    #destruct-countdown{font-family:'Rajdhani',sans-serif;font-size:90px;font-weight:700;color:#e8212a;
+      line-height:1;text-shadow:0 0 40px rgba(232,33,42,.8),0 0 80px rgba(232,33,42,.4);
+      animation:destructPulse .5s infinite;}
+    #destruct-bar-wrap{width:100%;height:3px;background:#1c2230;border-radius:2px;overflow:hidden;}
+    #destruct-bar{height:100%;background:linear-gradient(90deg,#e8212a,#c9a84c);width:0%;transition:width .9s linear;}
+    #destruct-msg{font-family:'Share Tech Mono',monospace;font-size:10px;letter-spacing:2px;color:#3a4555;text-align:center;}
+    #destruct-abort{background:transparent;border:1px solid rgba(232,33,42,.4);color:#ff4444;
+      font-family:'Rajdhani',sans-serif;font-weight:700;font-size:13px;letter-spacing:3px;
+      padding:12px 28px;border-radius:4px;cursor:pointer;margin-top:8px;
+      transition:all .2s;}
+    #destruct-abort:active{background:rgba(232,33,42,.15);}
+
+    /* MEMORY PANEL */
+    #memory-overlay{position:fixed;inset:0;z-index:100;background:rgba(6,6,8,.95);
+      display:flex;align-items:flex-end;justify-content:center;
+      backdrop-filter:blur(12px);padding-bottom:max(var(--safe-bottom),0px);}
+    #memory-overlay.hidden{display:none;}
+    #memory-panel{width:100%;max-width:500px;background:var(--panel);
+      border:1px solid rgba(201,168,76,.22);border-top:2px solid var(--gold);
+      border-radius:14px 14px 0 0;padding:18px 16px 22px;
+      max-height:75dvh;display:flex;flex-direction:column;gap:12px;}
+    .mem-header{display:flex;align-items:center;justify-content:space-between;}
+    .mem-title{font-size:15px;font-weight:700;letter-spacing:4px;
+      background:linear-gradient(90deg,var(--red),var(--gold));
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+    .mem-close{background:transparent;border:1px solid var(--ring);color:var(--muted);
+      border-radius:3px;padding:5px 12px;font-family:'Rajdhani',sans-serif;
+      font-size:11px;letter-spacing:2px;cursor:pointer;}
+    #memory-panel-content{overflow-y:auto;display:flex;flex-direction:column;gap:5px;flex:1;}
+    #memory-panel-content::-webkit-scrollbar{display:none;}
+    .mem-row{display:flex;gap:10px;padding:7px 10px;background:rgba(0,0,0,.3);
+      border-radius:3px;border-left:2px solid rgba(201,168,76,.3);}
+    .mem-key{font-family:'Share Tech Mono',monospace;font-size:9px;letter-spacing:1.5px;
+      color:var(--gold);opacity:.7;min-width:80px;flex-shrink:0;padding-top:1px;}
+    .mem-val{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--text);line-height:1.5;word-break:break-word;}
+    .mem-section{font-family:'Share Tech Mono',monospace;font-size:9px;letter-spacing:2px;
+      color:var(--muted);margin-top:4px;padding-top:8px;border-top:1px solid var(--ring);}
+    .mem-fact{font-family:'Share Tech Mono',monospace;font-size:10.5px;color:var(--text);
+      padding:4px 10px;opacity:.8;line-height:1.5;}
+    .mem-clear-btn{background:linear-gradient(135deg,#800,var(--red));border:none;border-radius:3px;
+      padding:10px;font-family:'Rajdhani',sans-serif;font-weight:700;font-size:11px;
+      letter-spacing:2px;color:#fff;cursor:pointer;width:100%;margin-top:4px;}
+    .mem-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;
+      background:rgba(201,168,76,.07);border:1px solid rgba(201,168,76,.2);
+      border-radius:3px;cursor:pointer;transition:all .2s;}
+    .mem-badge:active{opacity:.7;}
+    .mem-badge-dot{width:5px;height:5px;border-radius:50%;background:var(--gold);box-shadow:0 0 5px var(--gold);}
+    .mem-badge-text{font-family:'Share Tech Mono',monospace;font-size:8px;letter-spacing:1.5px;color:var(--gold);}
+
+    #toast{position:fixed;bottom:max(var(--safe-bottom),20px);left:50%;
+      transform:translateX(-50%) translateY(60px);z-index:200;
+      background:var(--panel);border:1px solid rgba(201,168,76,.3);border-radius:4px;
+      padding:8px 16px;font-family:'Share Tech Mono',monospace;font-size:10px;
+      color:var(--gold);letter-spacing:1.5px;transition:transform .3s cubic-bezier(.22,1,.36,1);
+      white-space:nowrap;pointer-events:none;}
+    #toast.show{transform:translateX(-50%) translateY(0);}
+  </style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<!-- SLEEP SCREEN -->
+<div id="sleep-screen">
+  <div class="sleep-arc"><div class="sleep-dot"></div></div>
+  <div class="sleep-logo">JARVIS</div>
+  <div class="sleep-hint">DITES "JARVIS DEBOUT" POUR RÉACTIVER</div>
+</div>
+
+<!-- API KEY -->
+<div class="overlay" id="api-overlay">
+  <div class="card">
+    <h2>J.A.R.V.I.S. INIT</h2>
+    <p>Clé API Anthropic requise.<br><br>→ <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a><br><br>Stockée localement sur cet appareil.</p>
+    <input id="api-input" class="inp" type="password" placeholder="sk-ant-..." autocomplete="off"/>
+    <button class="btn btn-p" onclick="saveKey()">INITIALISER →</button>
+  </div>
+</div>
+
+<!-- ENROLLMENT -->
+<div class="overlay hidden" id="enroll-overlay">
+  <div class="card">
+    <h2>EMPREINTE VOCALE</h2>
+    <p>Lisez les 3 phrases pour calibrer la reconnaissance. JARVIS n'obéira qu'à vous, Monsieur.</p>
+    <div style="display:flex;flex-direction:column;gap:7px;" id="enroll-steps">
+      <div class="enroll-step" id="es1"><div class="sn active" id="sn1">1</div><div class="step-txt active">"JARVIS, quelle heure est-il ?"</div></div>
+      <div class="enroll-step" style="opacity:.4" id="es2"><div class="sn" id="sn2">2</div><div class="step-txt">"Analyse la situation pour moi"</div></div>
+      <div class="enroll-step" style="opacity:.4" id="es3"><div class="sn" id="sn3">3</div><div class="step-txt">"JARVIS, j'ai besoin de toi"</div></div>
+    </div>
+    <div class="prog-wrap"><div class="prog-bar" id="enroll-progress"></div></div>
+    <button class="btn btn-p" id="enroll-rec-btn" onclick="startEnrollSample()">🎤 ENREGISTRER (3s)</button>
+    <button class="btn btn-o" onclick="skipEnroll()">PASSER — sans sécurité vocale</button>
+  </div>
+</div>
+
+<!-- SETTINGS -->
+<div class="overlay hidden" id="settings-overlay">
+  <div class="card">
+    <h2>CONFIGURATION</h2>
+    <div style="font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--cyan);letter-spacing:1.5px;padding:6px 10px;background:rgba(0,212,255,.06);border-radius:3px;border:1px solid rgba(0,212,255,.15);">
+      💡 Dites à JARVIS de se modifier directement : "Parle plus lentement", "Appelle-moi Chef", "Sois plus bref", "Montre ta configuration"...
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px;">
+      <div style="font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:2px;">MOT D'ACTIVATION</div>
+      <input id="wake-word-input" class="inp" type="text" placeholder="jarvis" autocomplete="off"/>
+      <button class="btn btn-p" onclick="saveWakeWord()" style="font-size:11px;padding:11px;letter-spacing:2px;">SAUVEGARDER</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px;">
+      <div style="font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:2px;">SENSIBILITÉ VOCALE</div>
+      <input type="range" id="sens-slider" min="0.2" max="0.88" step="0.04" value="0.52" oninput="updateSens(this.value)"/>
+      <div style="display:flex;justify-content:space-between;font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);">
+        <span>LARGE</span><span id="sens-val">0.52</span><span>STRICT</span>
+      </div>
+    </div>
+    <div id="config-summary" style="display:flex;flex-direction:column;gap:4px;padding:10px;background:rgba(0,0,0,.3);border-radius:3px;border:1px solid var(--ring);font-family:'Share Tech Mono',monospace;font-size:10px;line-height:1.8;color:var(--muted);"></div>
+    <button class="btn btn-g" onclick="openEnroll()">🎤 RECALIBRER EMPREINTE VOCALE</button>
+    <button class="btn btn-d" onclick="resetAll()">RÉINITIALISATION COMPLÈTE</button>
+    <button class="btn btn-o" onclick="closeSettings()">FERMER</button>
+  </div>
+</div>
+
+<!-- MEMORY PANEL -->
+<div class="overlay hidden" id="memory-overlay" style="align-items:flex-end;padding:0;">
+  <div id="memory-panel">
+    <div class="mem-header">
+      <div class="mem-title">MÉMOIRE JARVIS</div>
+      <button class="mem-close" onclick="hide('memory-overlay')">✕ FERMER</button>
+    </div>
+    <div style="font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--muted);letter-spacing:1px;">
+      Ce que JARVIS a appris sur vous au fil des conversations.
+    </div>
+    <div id="memory-panel-content">
+      <div class="mem-fact" style="color:var(--muted)">Chargement...</div>
+    </div>
+    <button class="mem-clear-btn" onclick="clearMemory()">⚠ EFFACER LA MÉMOIRE</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<!-- MAIN UI -->
+<div id="app">
+  <header>
+    <div class="logo-wrap">
+      <div class="logo" id="logo-btn">JARVIS</div>
+      <div class="logo-sub">JUST A RATHER VERY INTELLIGENT SYSTEM</div>
+    </div>
+    <div class="status-pill" id="status">EN VEILLE</div>
+  </header>
+  <div id="sec-badge">
+    <div class="sec-dot" id="sec-dot"></div>
+    <div class="sec-label" id="sec-label">IDENTIFICATION VOCALE : INACTIVE</div>
+    <div style="margin-left:auto;">
+      <div class="mem-badge" onclick="openMemory()">
+        <div class="mem-badge-dot"></div>
+        <div class="mem-badge-text">MÉMOIRE</div>
+      </div>
+    </div>
+  </div>
+  <div id="guest-badge">
+    <div class="guest-dot"></div>
+    <span>MODE INVITÉ — CONVERSATION UNIQUEMENT</span>
+    <div class="guest-lock">🔒 TÉLÉPHONE VERROUILLÉ</div>
+  </div>
+  <div class="hud-bars">
+    <div class="hbar"><div class="hbar-fill"></div></div>
+    <div class="hbar"><div class="hbar-fill"></div></div>
+    <div class="hbar"><div class="hbar-fill"></div></div>
+    <div class="hbar"><div class="hbar-fill"></div></div>
+    <div class="hbar"><div class="hbar-fill"></div></div>
+  </div>
+  <div id="conversation">
+    <div class="msg system">— SYSTÈMES EN LIGNE —</div>
+  </div>
+  <div id="orb-section">
+    <div id="arc-reactor">
+      <div class="arc-ring"></div><div class="arc-ring"></div>
+      <div class="arc-ring"></div><div class="arc-ring"></div>
+      <button id="mic-btn" onclick="manualActivate()">
+        <div class="reactor-core">
+          <svg viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="10" stroke="var(--gold)" stroke-width="1" opacity=".4"/>
+            <circle cx="12" cy="12" r="6" stroke="var(--red)" stroke-width="1.5" opacity=".7"/>
+            <circle cx="12" cy="12" r="2.5" fill="var(--red)" opacity=".9"/>
+            <line x1="12" y1="2" x2="12" y2="6" stroke="var(--gold)" stroke-width="1" opacity=".5"/>
+            <line x1="12" y1="18" x2="12" y2="22" stroke="var(--gold)" stroke-width="1" opacity=".5"/>
+            <line x1="2" y1="12" x2="6" y2="12" stroke="var(--gold)" stroke-width="1" opacity=".5"/>
+            <line x1="18" y1="12" x2="22" y2="12" stroke="var(--gold)" stroke-width="1" opacity=".5"/>
+          </svg>
+        </div>
+      </button>
+    </div>
+    <div id="hint">DITES "JARVIS" POUR ACTIVER</div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════
+//  CANVAS
+// ═══════════════════════════════════════
+const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
+let W,H,particles=[];
+function resizeCanvas(){W=canvas.width=window.innerWidth;H=canvas.height=window.innerHeight;}
+function initP(){particles=Array.from({length:65},()=>({x:Math.random()*W,y:Math.random()*H,r:Math.random()*.8+.2,vx:(Math.random()-.5)*.4,vy:(Math.random()-.5)*.25,opacity:Math.random()*.3+.04,color:['#e8212a','#c9a84c','#00d4ff','#ff4444'][Math.floor(Math.random()*4)]}));}
+function drawP(){
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle='rgba(28,34,48,0.45)';ctx.lineWidth=.5;
+  for(let x=0;x<W;x+=58){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<H;y+=58){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+  particles.forEach(p=>{ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle=p.color;ctx.globalAlpha=p.opacity;ctx.fill();p.x+=p.vx;p.y+=p.vy;if(p.x<0)p.x=W;if(p.x>W)p.x=0;if(p.y<0)p.y=H;if(p.y>H)p.y=0;});
+  ctx.globalAlpha=1;requestAnimationFrame(drawP);
+}
+resizeCanvas();initP();drawP();window.addEventListener('resize',()=>{resizeCanvas();initP();});
+
+// ═══════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════
+let apiKey=localStorage.getItem('jarvis_key')||'';
+let voiceProfile=JSON.parse(localStorage.getItem('jarvis_voice')||'null');
+let wakeWord=(localStorage.getItem('jarvis_wake')||'jarvis').toLowerCase();
+let sensitivity=parseFloat(localStorage.getItem('jarvis_sens')||'0.52');
+let enrollSamples=[],enrollStep=0;
+let wakeRec=null,cmdRec=null;
+let isAwake=false,isListeningCmd=false,isSpeaking=false;
+let isSleeping=false;
+let conversationHistory=[];
+let awakeTimer=null;
+let sleepWakeRec=null;
+
+// ── JARVIS CONFIG (live, voice-modifiable by owner only) ──
+const DEFAULT_CONFIG = {
+  voice_speed: 0.88,
+  voice_pitch: 0.72,
+  voice_lang: 'fr-FR',
+  personality_note: '',      // extra custom personality instruction
+  trusted_name: 'Anna',     // name of trusted person (copine)
+  owner_title: 'Monsieur',  // how Jarvis addresses owner
+  response_length: 'normal', // short / normal / long
+  language: 'fr',            // fr / en
+};
+let jarvisConfig = Object.assign({}, DEFAULT_CONFIG, JSON.parse(localStorage.getItem('jarvis_config')||'{}'));
+function saveConfig(){ localStorage.setItem('jarvis_config', JSON.stringify(jarvisConfig)); }
+function applyConfig(){
+  // Sync wakeWord sensitivity with config if overridden
+}
+
+const statusEl=document.getElementById('status'),micBtn=document.getElementById('mic-btn');
+const convEl=document.getElementById('conversation'),hintEl=document.getElementById('hint');
+const arcRings=document.querySelectorAll('.arc-ring');
+const secDot=document.getElementById('sec-dot'),secLabel=document.getElementById('sec-label');
+const appEl=document.getElementById('app'),sleepScreen=document.getElementById('sleep-screen');
+
+// ═══════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════
+let toastT;
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2500);}
+const show=id=>document.getElementById(id).classList.remove('hidden');
+const hide=id=>document.getElementById(id).classList.add('hidden');
+function updateBadge(){if(voiceProfile){secDot.classList.add('on');secLabel.textContent='IDENTIFICATION VOCALE : ACTIVE';}else{secDot.classList.remove('on');secLabel.textContent='IDENTIFICATION VOCALE : INACTIVE';}}
+
+// ═══════════════════════════════════════
+//  DEEP SLEEP / WAKE UP
+// ═══════════════════════════════════════
+function enterSleep(){
+  isSleeping=true;
+  stopWake();stopCmd();
+  if(isSpeaking){window.speechSynthesis.cancel();isSpeaking=false;}
+  appEl.classList.add('sleeping');
+  sleepScreen.classList.add('active');
+  statusEl.textContent='VEILLE PROFONDE';statusEl.className='status-pill';
+  hintEl.textContent='DITES "JARVIS DEBOUT" POUR RÉACTIVER';
+  arcRings.forEach((r,i)=>{r.classList.remove('fast');r.style.animationDuration=['20s','25s','15s','30s'][i];});
+  playBeep(400,.08);setTimeout(()=>playBeep(300,.06),200);
+  addMsg('system','— JARVIS ÉTEINT — BONNE NUIT, MONSIEUR —');
+  startSleepListener();
+}
+
+function wakeFromSleep(){
+  isSleeping=false;
+  stopSleepListener();
+  appEl.classList.remove('sleeping');
+  sleepScreen.classList.remove('active');
+  arcRings.forEach((r,i)=>{r.style.animationDuration=['5s','7s','3s','9s'][i];});
+  playBeep(1000,.07);setTimeout(()=>playBeep(1400,.06),150);setTimeout(()=>playBeep(1800,.05),300);
+  const msg='Je suis de retour, Monsieur. Tous les systèmes sont opérationnels.';
+  addMsg('bot',msg);
+  setTimeout(()=>speak(msg),300);
+  setTimeout(()=>startWake(),1200);
+}
+
+function startSleepListener(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
+  sleepWakeRec=new SR();sleepWakeRec.lang='fr-FR';sleepWakeRec.continuous=true;sleepWakeRec.interimResults=true;
+  sleepWakeRec.onresult=e=>{
+    if(!isSleeping)return;
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const t=(e.results[i][0]?.transcript||'').toLowerCase();
+      if(t.includes('code 25')||t.includes('code25')||t.includes('code vingt')){wakeFromSleep();setTimeout(()=>onCode25Command(),800);break;}
+      if(t.includes('debout')||t.includes('réveille')||t.includes('reveille')||t.includes('lève')||t.includes('leve')){wakeFromSleep();break;}
+    }
+  };
+  sleepWakeRec.onerror=()=>{if(isSleeping)setTimeout(startSleepListener,1500);};
+  sleepWakeRec.onend=()=>{if(isSleeping)setTimeout(startSleepListener,500);};
+  try{sleepWakeRec.start();}catch(e){setTimeout(startSleepListener,1500);}
+}
+function stopSleepListener(){if(sleepWakeRec){try{sleepWakeRec.stop();}catch(e){}sleepWakeRec=null;}}
+
+// ═══════════════════════════════════════
+//  PHONE ACTIONS ENGINE
+// ═══════════════════════════════════════
+function execAction(type, payload){
+  switch(type){
+
+    case 'call':
+      // payload = phone number or name
+      addMsg('action-msg','📞 APPEL EN COURS : '+payload);
+      setTimeout(()=>{ window.location.href='tel:'+encodeURIComponent(payload); },400);
+      break;
+
+    case 'sms':
+      // payload = "number|message"
+      const[smsTo,smsBody]=payload.split('|');
+      addMsg('action-msg','💬 SMS → '+smsTo+(smsBody?': '+smsBody:''));
+      const smsUrl='sms:'+encodeURIComponent(smsTo)+(smsBody?'?body='+encodeURIComponent(smsBody):'');
+      setTimeout(()=>{ window.location.href=smsUrl; },400);
+      break;
+
+    case 'maps':
+      addMsg('action-msg','🗺️ NAVIGATION → '+payload);
+      setTimeout(()=>{ window.location.href='maps://?q='+encodeURIComponent(payload); },400);
+      break;
+
+    case 'maps_directions':
+      addMsg('action-msg','🧭 ITINÉRAIRE → '+payload);
+      setTimeout(()=>{ window.location.href='maps://?daddr='+encodeURIComponent(payload); },400);
+      break;
+
+    case 'alarm':
+      addMsg('action-msg','⏰ ALARME → '+payload);
+      setTimeout(()=>{ window.location.href='clock-alarm://'; },400);
+      break;
+
+    case 'timer':
+      addMsg('action-msg','⏱️ MINUTEUR → '+payload);
+      setTimeout(()=>{ window.location.href='clock-timer://'; },400);
+      break;
+
+    case 'camera':
+      addMsg('action-msg','📷 OUVERTURE CAMÉRA...');
+      setTimeout(()=>{ window.location.href='camera://'; },400);
+      break;
+
+    case 'photos':
+      addMsg('action-msg','🖼️ OUVERTURE PHOTOS...');
+      setTimeout(()=>{ window.location.href='photos-redirect://'; },400);
+      break;
+
+    case 'music':
+      addMsg('action-msg','🎵 MUSIQUE → '+payload);
+      const musicQ=payload.trim();
+      if(musicQ){ window.open('music://music.apple.com/search?term='+encodeURIComponent(musicQ),'_blank'); }
+      else{ setTimeout(()=>{ window.location.href='music://'; },400); }
+      break;
+
+    case 'spotify':
+      addMsg('action-msg','🎧 SPOTIFY → '+payload);
+      const spotUrl=payload?'spotify:search:'+encodeURIComponent(payload):'spotify:';
+      setTimeout(()=>{ window.location.href=spotUrl; },400);
+      break;
+
+    case 'youtube':
+      addMsg('action-msg','▶️ YOUTUBE → '+payload);
+      window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(payload),'_blank');
+      break;
+
+    case 'search':
+      addMsg('action-msg','🔍 RECHERCHE → '+payload);
+      window.open('https://www.google.com/search?q='+encodeURIComponent(payload),'_blank');
+      break;
+
+    case 'mail':
+      // payload = "to|subject|body"
+      const[mailTo,mailSub,mailBody]=payload.split('|');
+      addMsg('action-msg','✉️ EMAIL → '+mailTo);
+      let mailUrl='mailto:'+encodeURIComponent(mailTo||'');
+      const params=[];
+      if(mailSub)params.push('subject='+encodeURIComponent(mailSub));
+      if(mailBody)params.push('body='+encodeURIComponent(mailBody));
+      if(params.length)mailUrl+='?'+params.join('&');
+      setTimeout(()=>{ window.location.href=mailUrl; },400);
+      break;
+
+    case 'facetime':
+      addMsg('action-msg','📹 FACETIME → '+payload);
+      setTimeout(()=>{ window.location.href='facetime://'+encodeURIComponent(payload); },400);
+      break;
+
+    case 'settings':
+      addMsg('action-msg','⚙️ OUVERTURE RÉGLAGES...');
+      setTimeout(()=>{ window.location.href='app-settings:'; },400);
+      break;
+
+    case 'location':
+      addMsg('action-msg','📍 GÉOLOCALISATION EN COURS...');
+      if(navigator.geolocation){
+        navigator.geolocation.getCurrentPosition(pos=>{
+          const{latitude:lat,longitude:lng}=pos.coords;
+          const locMsg=`Position actuelle : ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+          addMsg('bot',locMsg);speak(locMsg);
+          const mapsLink=document.createElement('a');
+          mapsLink.href=`maps://?q=${lat},${lng}`;
+          mapsLink.style.cssText='display:block;margin-top:4px;font-family:Share Tech Mono,monospace;font-size:10px;color:#00d4ff;';
+          mapsLink.textContent='→ VOIR SUR PLANS';
+          convEl.lastChild.appendChild(mapsLink);
+          convEl.scrollTop=convEl.scrollHeight;
+        },err=>{ const m='Impossible d\'obtenir la localisation, Monsieur.';addMsg('bot',m);speak(m);});
+      }else{const m='Géolocalisation non disponible, Monsieur.';addMsg('bot',m);speak(m);}
+      break;
+
+    case 'battery':
+      if(navigator.getBattery){
+        navigator.getBattery().then(b=>{
+          const pct=Math.round(b.level*100);
+          const chg=b.charging?' en charge':'';
+          const m=`Niveau de batterie : ${pct}%${chg}, Monsieur.`;
+          addMsg('bot',m);speak(m);
+        });
+      }else{const m='Informations batterie non disponibles, Monsieur.';addMsg('bot',m);speak(m);}
+      break;
+
+    case 'vibrate':
+      if(navigator.vibrate){navigator.vibrate([200,100,200]);}
+      addMsg('action-msg','📳 VIBRATION DÉCLENCHÉE');
+      break;
+
+    case 'share':
+      if(navigator.share){
+        navigator.share({title:'JARVIS',text:payload}).catch(()=>{});
+      }else{
+        if(navigator.clipboard){navigator.clipboard.writeText(payload);}
+        addMsg('action-msg','📋 COPIÉ : '+payload);
+      }
+      break;
+
+    case 'clipboard':
+      if(navigator.clipboard){
+        navigator.clipboard.writeText(payload).then(()=>{
+          addMsg('action-msg','📋 COPIÉ DANS LE PRESSE-PAPIERS');
+          toast('COPIÉ ✓');
+        });
+      }
+      break;
+
+    case 'open':
+      // Generic app open
+      const appMap={
+        'safari':'x-web-search://',
+        'calendrier':'calshow://',
+        'notes':'mobilenotes://',
+        'rappels':'x-apple-reminderkit://',
+        'météo':'weather://',
+        'plans':'maps://',
+        'bourse':'stocks://',
+        'wallet':'shoebox://',
+        'santé':'x-apple-health://',
+        'fitness':'x-apple-fitness://',
+      };
+      const appUrl=appMap[payload.toLowerCase()]||null;
+      if(appUrl){addMsg('action-msg','📱 OUVERTURE : '+payload);setTimeout(()=>{window.location.href=appUrl;},400);}
+      else{addMsg('action-msg','📱 APP : '+payload+' (ouverture manuelle requise)');speak('Je ne peux pas ouvrir '+payload+' directement, Monsieur. Veuillez le faire manuellement.');}
+      break;
+
+    case 'notify':
+      if(Notification&&Notification.permission==='granted'){
+        const[ntitle,nbody]=payload.split('|');
+        new Notification(ntitle||'JARVIS',{body:nbody||'',icon:'',badge:''});
+        addMsg('action-msg','🔔 NOTIFICATION ENVOYÉE');
+      }else if(Notification&&Notification.permission!=='denied'){
+        Notification.requestPermission().then(p=>{if(p==='granted')execAction('notify',payload);});
+      }
+      break;
+
+    default:
+      console.log('[JARVIS] Action inconnue:',type,payload);
+  }
+}
+
+// Parse [ACTION:type:payload] blocks from Claude's response
+function parseAndExecActions(text){
+  const actionRe=/\[ACTION:([a-z_]+):([^\]]*)\]/gi;
+  let clean=text;
+  let match;
+  const actions=[];
+  while((match=actionRe.exec(text))!==null){
+    actions.push({type:match[1].toLowerCase(),payload:match[2].trim()});
+  }
+  clean=text.replace(actionRe,'').replace(/\s+/g,' ').trim();
+  actions.forEach((a,i)=>setTimeout(()=>execAction(a.type,a.payload),i*300));
+  return clean;
+}
+
+// ═══════════════════════════════════════
+//  CONFIG ENGINE — owner voice commands only
+// ═══════════════════════════════════════
+function execConfig(key, value){
+  const k = key.trim().toLowerCase();
+  const v = value.trim();
+  let confirmMsg = '';
+
+  switch(k){
+
+    case 'wake_word':
+      if(!v) break;
+      wakeWord = v.toLowerCase();
+      localStorage.setItem('jarvis_wake', wakeWord);
+      hintEl.textContent = 'DITES "'+wakeWord.toUpperCase()+'" POUR ACTIVER';
+      addMsg('action-msg', '⚙️ MOT D\'ACTIVATION → '+wakeWord.toUpperCase());
+      restartWake();
+      break;
+
+    case 'voice_speed':
+      const spd = parseFloat(v);
+      if(!isNaN(spd) && spd>=0.3 && spd<=2.0){
+        jarvisConfig.voice_speed = spd;
+        saveConfig();
+        addMsg('action-msg','⚙️ VITESSE VOCALE → '+spd);
+      }
+      break;
+
+    case 'voice_pitch':
+      const pit = parseFloat(v);
+      if(!isNaN(pit) && pit>=0.0 && pit<=2.0){
+        jarvisConfig.voice_pitch = pit;
+        saveConfig();
+        addMsg('action-msg','⚙️ TONALITÉ VOCALE → '+pit);
+      }
+      break;
+
+    case 'voice_lang':
+      jarvisConfig.voice_lang = v;
+      saveConfig();
+      addMsg('action-msg','⚙️ LANGUE VOCALE → '+v);
+      break;
+
+    case 'language':
+      jarvisConfig.language = v.toLowerCase().startsWith('en') ? 'en' : 'fr';
+      saveConfig();
+      addMsg('action-msg','⚙️ LANGUE INTERFACE → '+(jarvisConfig.language==='en'?'ENGLISH':'FRANÇAIS'));
+      break;
+
+    case 'personality_note':
+      jarvisConfig.personality_note = v;
+      saveConfig();
+      addMsg('action-msg','⚙️ PERSONNALITÉ MISE À JOUR → "'+v+'"');
+      break;
+
+    case 'personality_reset':
+      jarvisConfig.personality_note = '';
+      saveConfig();
+      addMsg('action-msg','⚙️ PERSONNALITÉ RÉINITIALISÉE');
+      break;
+
+    case 'trusted_name':
+      // Change the name of the trusted person (Anna)
+      jarvisConfig.trusted_name = v;
+      saveConfig();
+      addMsg('action-msg','⚙️ PERSONNE DE CONFIANCE → '+v);
+      break;
+
+    case 'owner_title':
+      // How Jarvis calls the owner
+      jarvisConfig.owner_title = v;
+      saveConfig();
+      addMsg('action-msg','⚙️ NOM D\'ADRESSE → '+v);
+      break;
+
+    case 'response_length':
+      const len = v.toLowerCase();
+      if(['court','normal','long','short'].includes(len)){
+        jarvisConfig.response_length = len==='short'?'court':len;
+        saveConfig();
+        addMsg('action-msg','⚙️ LONGUEUR RÉPONSES → '+jarvisConfig.response_length.toUpperCase());
+      }
+      break;
+
+    case 'sensitivity':
+      const sens = parseFloat(v);
+      if(!isNaN(sens) && sens>=0.2 && sens<=0.95){
+        sensitivity = sens;
+        localStorage.setItem('jarvis_sens', sens);
+        addMsg('action-msg','⚙️ SENSIBILITÉ VOCALE → '+sens);
+      }
+      break;
+
+    case 'memory_add':
+      // Add a manual fact to memory
+      if(v){ userMemory.facts = [...(userMemory.facts||[]), v].slice(-20); saveMemory(); }
+      addMsg('action-msg','🧠 MÉMORISÉ → "'+v+'"');
+      break;
+
+    case 'memory_clear':
+      userMemory.facts=[];userMemory.interests=[];userMemory.habits=[];userMemory.dislikes=[];
+      saveMemory();
+      addMsg('action-msg','🧠 MÉMOIRE PARTIELLE EFFACÉE');
+      break;
+
+    case 'history_clear':
+      conversationHistory = [];
+      addMsg('system','— HISTORIQUE DE CONVERSATION EFFACÉ —');
+      break;
+
+    case 'show_config':
+      const cfg = [
+        'CONFIGURATION JARVIS :',
+        `Mot d'activation : ${wakeWord}`,
+        `Vitesse voix : ${jarvisConfig.voice_speed}`,
+        `Tonalité voix : ${jarvisConfig.voice_pitch}`,
+        `Langue : ${jarvisConfig.voice_lang}`,
+        `Nom d'adresse : ${jarvisConfig.owner_title}`,
+        `Personne de confiance : ${jarvisConfig.trusted_name}`,
+        `Longueur réponses : ${jarvisConfig.response_length}`,
+        jarvisConfig.personality_note ? `Note personnalité : ${jarvisConfig.personality_note}` : '',
+      ].filter(Boolean).join('\n');
+      addMsg('action-msg','⚙️\n'+cfg);
+      speak('Configuration actuelle affichée, '+jarvisConfig.owner_title+'.');
+      return;
+
+    case 'config_reset':
+      jarvisConfig = Object.assign({}, DEFAULT_CONFIG);
+      saveConfig();
+      addMsg('action-msg','⚙️ CONFIGURATION RÉINITIALISÉE AUX VALEURS PAR DÉFAUT');
+      break;
+
+    default:
+      console.log('[JARVIS CONFIG] Clé inconnue:', k, v);
+  }
+}
+
+// Parse and execute [CONFIG:key:value] blocks — OWNER ONLY
+function parseAndExecConfig(text){
+  const configRe=/\[CONFIG:([a-z_]+):([^\]]*)\]/gi;
+  let match;
+  const configs=[];
+  while((match=configRe.exec(text))!==null){
+    configs.push({key:match[1],value:match[2]});
+  }
+  const clean=text.replace(configRe,'').replace(/\s+/g,' ').trim();
+  configs.forEach((c,i)=>setTimeout(()=>execConfig(c.key,c.value),i*200));
+  return clean;
+}
+
+// ═══════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════
+function init(){
+  if(!apiKey)show('api-overlay');
+  else if(!voiceProfile)show('enroll-overlay');
+  else startApp();
+}
+function saveKey(){
+  const v=document.getElementById('api-input').value.trim();
+  if(!v.startsWith('sk-')){toast('⚠ CLÉ INVALIDE');return;}
+  apiKey=v;localStorage.setItem('jarvis_key',v);hide('api-overlay');
+  if(!voiceProfile)show('enroll-overlay');else startApp();
+}
+
+// ═══════════════════════════════════════
+//  ENROLLMENT
+// ═══════════════════════════════════════
+async function startEnrollSample(){
+  if(enrollStep>=3)return;
+  const btn=document.getElementById('enroll-rec-btn');
+  btn.textContent='⏺ ANALYSE...';btn.disabled=true;
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const ac=new AudioContext(),an=ac.createAnalyser();an.fftSize=2048;
+    ac.createMediaStreamSource(stream).connect(an);
+    const frames=[];
+    const iv=setInterval(()=>{const d=new Uint8Array(an.frequencyBinCount);an.getByteFrequencyData(d);frames.push(Array.from(d));},80);
+    await new Promise(r=>setTimeout(r,3500));
+    clearInterval(iv);stream.getTracks().forEach(t=>t.stop());ac.close();
+    const avg=frames[0].map((_,i)=>frames.reduce((s,f)=>s+f[i],0)/frames.length);
+    enrollSamples.push(avg);enrollStep++;updateEnrollUI();
+    if(enrollStep===3){
+      const final=enrollSamples[0].map((_,i)=>(enrollSamples[0][i]+enrollSamples[1][i]+enrollSamples[2][i])/3);
+      voiceProfile=final;localStorage.setItem('jarvis_voice',JSON.stringify(final));
+      btn.textContent='✅ EMPREINTE ENREGISTRÉE';
+      setTimeout(()=>{hide('enroll-overlay');startApp();},900);
+    }else{btn.textContent='🎤 ENREGISTRER (3s)';btn.disabled=false;}
+  }catch(e){toast('⚠ MICRO INACCESSIBLE');btn.textContent='🎤 ENREGISTRER (3s)';btn.disabled=false;}
+}
+function updateEnrollUI(){
+  for(let i=1;i<=3;i++){
+    const sn=document.getElementById('sn'+i),es=document.getElementById('es'+i),st=es.querySelector('.step-txt');
+    if(i<enrollStep+1){sn.className='sn done';sn.textContent='✓';es.style.opacity='.6';st.classList.remove('active');}
+    else if(i===enrollStep+1){sn.className='sn active';es.style.opacity='1';st.classList.add('active');}
+    else es.style.opacity='.35';
+  }
+  document.getElementById('enroll-progress').style.width=(enrollStep/3*100)+'%';
+}
+function skipEnroll(){hide('enroll-overlay');startApp();addMsg('system','— IDENTIFICATION VOCALE DÉSACTIVÉE —');}
+function openEnroll(){closeSettings();enrollSamples=[];enrollStep=0;updateEnrollUI();document.getElementById('enroll-rec-btn').textContent='🎤 ENREGISTRER (3s)';document.getElementById('enroll-rec-btn').disabled=false;show('enroll-overlay');}
+
+// ═══════════════════════════════════════
+//  VOICE FINGERPRINT
+// ═══════════════════════════════════════
+function cosineSim(a,b){let dot=0,na=0,nb=0;for(let i=0;i<a.length;i++){dot+=a[i]*b[i];na+=a[i]*a[i];nb+=b[i]*b[i];}return dot/(Math.sqrt(na)*Math.sqrt(nb)+1e-9);}
+async function checkVoice(){
+  if(!voiceProfile)return true;
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const ac=new AudioContext(),an=ac.createAnalyser();an.fftSize=2048;
+    ac.createMediaStreamSource(stream).connect(an);
+    const frames=[];const iv=setInterval(()=>{const d=new Uint8Array(an.frequencyBinCount);an.getByteFrequencyData(d);frames.push(Array.from(d));},80);
+    await new Promise(r=>setTimeout(r,2000));
+    clearInterval(iv);stream.getTracks().forEach(t=>t.stop());ac.close();
+    if(!frames.length)return false;
+    const avg=frames[0].map((_,i)=>frames.reduce((s,f)=>s+f[i],0)/frames.length);
+    const sim=cosineSim(avg,voiceProfile);
+    console.log('[JARVIS] Sim:',sim.toFixed(3),'Seuil:',sensitivity);
+    return sim>=sensitivity;
+  }catch(e){return true;}
+}
+
+// ═══════════════════════════════════════
+//  WAKE LISTENER (always-on)
+// ═══════════════════════════════════════
+function startWake(){
+  if(isSleeping)return;
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
+  wakeRec=new SR();wakeRec.lang='fr-FR';wakeRec.continuous=true;wakeRec.interimResults=true;wakeRec.maxAlternatives=3;
+  wakeRec.onresult=e=>{
+    if(isAwake||isListeningCmd||isSpeaking||isSleeping)return;
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const texts=[0,1,2].map(j=>e.results[i][j]?.transcript.toLowerCase()||'').join(' ');
+      // CODE 25 — owner or Anna only (comfort protocol)
+      if(texts.includes('code 25')||texts.includes('code vingt-cinq')||texts.includes('code vingt cinq')||texts.includes('code25')){
+        onCode25Command();return;
+      }
+      // DESTRUCTION command — requires voice check
+      if(texts.includes('destruction')||texts.includes('autodestruction')||texts.includes('auto destruction')){
+        onDestructionCommand();return;
+      }
+      // SLEEP command
+      if(texts.includes('éteint')||texts.includes('eteint')||texts.includes('dors')||texts.includes('bonne nuit')){
+        onSleepCommand();return;
+      }
+      // WAKE variants
+      const variants=[wakeWord,'jarvis','jarvis,','djarvisse','jarvice'];
+      if(variants.some(v=>texts.includes(v))){onWake();break;}
+    }
+  };
+  wakeRec.onerror=e=>{if(e.error!=='no-speech'&&e.error!=='aborted')setTimeout(restartWake,1000);};
+  wakeRec.onend=()=>{if(!isListeningCmd&&!isAwake&&!isSleeping)setTimeout(restartWake,400);};
+  try{wakeRec.start();}catch(e){setTimeout(restartWake,1000);}
+}
+function stopWake(){if(wakeRec){try{wakeRec.stop();}catch(e){}wakeRec=null;}}
+function restartWake(){if(wakeRec){try{wakeRec.stop();}catch(e){}wakeRec=null;}if(!isSleeping)startWake();}
+
+// SLEEP command from wake listener
+function onSleepCommand(){
+  stopWake();
+  const msg='Bien sûr, Monsieur. Mise en veille profonde. Bonne nuit.';
+  addMsg('bot',msg);
+  speak(msg);
+  setTimeout(()=>enterSleep(),2200);
+}
+
+// ═══════════════════════════════════════
+//  CODE 25 — PROTOCOLE DE RÉCONFORT
+// ═══════════════════════════════════════
+async function onCode25Command(){
+  // Verify voice — must be owner OR Anna (if Anna is currently active)
+  // Anna can trigger it even from guest mode after she identifies herself
+  stopWake(); stopCmd();
+  if(isSpeaking){window.speechSynthesis.cancel();isSpeaking=false;}
+
+  // Check voice identity
+  let callerIsAuthorized = false;
+  let callerIsAnna = false;
+
+  if(voiceProfile){
+    statusEl.textContent='ANALYSE...';statusEl.className='status-pill wake';
+    arcRings.forEach(r=>r.classList.add('fast'));
+    const ok = await checkVoice();
+    arcRings.forEach((r,i)=>{r.classList.remove('fast');r.style.animationDuration=['5s','7s','3s','9s'][i];});
+    if(ok){
+      callerIsAuthorized = true; // Owner
+    } else if(isAnna){
+      callerIsAuthorized = true; // Anna already identified this session
+      callerIsAnna = true;
+    } else {
+      // Unknown voice — reject but gently
+      statusEl.textContent='EN VEILLE';statusEl.className='status-pill';
+      const refusal = 'Je suis désolé. Le code 25 n\'est accessible qu\'au propriétaire ou à Anna.';
+      addMsg('system','— CODE 25 : ACCÈS NON AUTORISÉ —');
+      speak(refusal);
+      setTimeout(()=>startWake(), 2500);
+      return;
+    }
+  } else {
+    // No voice profile — allow (open mode)
+    callerIsAuthorized = true;
+  }
+
+  // AUTHORIZED — launch comfort protocol
+  launchCode25(callerIsAnna);
+}
+
+async function launchCode25(triggeredByAnna=false){
+  // Wake from sleep if needed
+  if(isSleeping){
+    appEl.classList.remove('sleeping');
+    sleepScreen.classList.remove('active');
+    isSleeping=false;
+    stopSleepListener();
+  }
+
+  const ownerTitle = jarvisConfig.owner_title || 'Monsieur';
+  const callerName = triggeredByAnna ? 'Anna' : ownerTitle;
+
+  // Show calming overlay
+  const ov = document.createElement('div');
+  ov.id = 'code25-overlay';
+  ov.innerHTML = `
+    <div id="code25-inner">
+      <div id="code25-top">
+        <div id="code25-label">CODE 25</div>
+        <div id="code25-sub">JE SUIS LÀ</div>
+      </div>
+      <div id="breath-container">
+        <div id="breath-circle">
+          <div id="breath-text">INSPIREZ</div>
+        </div>
+        <div id="breath-instruction">Suivez le cercle — respirez avec moi</div>
+      </div>
+      <div id="code25-msg-area"></div>
+      <div id="code25-actions">
+        <button class="c25-btn c25-talk" onclick="code25Talk()">🎤 PARLER À JARVIS</button>
+        <button class="c25-btn c25-close" onclick="closeCode25()">✕ JE VAIS MIEUX</button>
+      </div>
+    </div>`;
+  document.body.appendChild(ov);
+  void ov.offsetHeight; // force reflow before animation
+  ov.style.opacity='1';
+
+  // Start breathing animation
+  startBreathingGuide();
+
+  // Initial calming response from Claude
+  addMsg('system','— PROTOCOLE CODE 25 ACTIVÉ —');
+
+  try{
+    const triggeredBy = triggeredByAnna
+      ? `C'est Anna, la copine de ${ownerTitle}, qui a déclenché le code 25. Elle est peut-être avec lui ou inquiète pour lui.`
+      : `C'est ${ownerTitle} lui-même qui a déclenché le code 25.`;
+
+    const res = await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body: JSON.stringify({
+        model:'claude-sonnet-4-20250514', max_tokens:300,
+        system:`Tu es JARVIS, l'IA personnelle de confiance. ${triggeredBy}
+Le CODE 25 vient d'être activé — cela signifie que la personne fait une crise d'angoisse, panique, ou se sent très mal physiquement ou émotionnellement.
+
+TON RÔLE IMMÉDIAT :
+- Voix ultra-calme, lente, rassurante. Pas de panique.
+- Commence par valider ce qu'il ressent — il ne se sent pas bien, c'est réel, c'est ok.
+- Guide-le avec une technique de respiration simple (4-4-4 : inspirer 4s, tenir 4s, expirer 4s).
+- Rappelle-lui que cette sensation va passer. Toujours.
+- Maximum 4-5 phrases très courtes. Voix qui berce, comme si tu étais à côté de lui.
+- Pas de "Monsieur" formel ici — sois plus proche, humain, chaleureux.
+- NE PROPOSE PAS d'appeler les secours sauf si la situation semble médicalement grave.
+- Pas de markdown. Parle directement à lui.`,
+        messages:[{role:'user',content:'Code 25 activé.'}]
+      })
+    });
+    if(!res.ok) throw new Error('API error');
+    const data = await res.json();
+    const reply = data.content[0].text.replace(/\[ACTION:[^\]]*\]/gi,'').trim();
+
+    // Display in overlay AND chat
+    const msgEl = document.getElementById('code25-msg-area');
+    if(msgEl){ msgEl.textContent = reply; msgEl.style.opacity='1'; }
+    addMsg('bot', reply);
+
+    // Speak very slowly and calmly
+    speakCalm(reply);
+
+  } catch(e){
+    const fallback = 'Je suis là. Respirez avec moi. Inspirez... et expirez. Cette sensation va passer. Vous êtes en sécurité.';
+    const msgEl = document.getElementById('code25-msg-area');
+    if(msgEl){ msgEl.textContent = fallback; msgEl.style.opacity='1'; }
+    speakCalm(fallback);
+  }
+}
+
+// Calm speaking mode for Code 25
+function speakCalm(text){
+  if(!window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  speechQueue=[];speechActive=false;
+  const sentences=text.replace(/[*_`#>]/g,'').match(/[^.!?…\n]+[.!?…\n]*/g)||[text];
+  sentences.forEach(s=>{
+    if(!s.trim()) return;
+    const utt=new SpeechSynthesisUtterance(s.trim());
+    utt.lang=jarvisConfig.voice_lang||'fr-FR';
+    utt.rate=0.72; utt.pitch=0.62; utt.volume=1;
+    const v=getBestVoice(utt.lang);
+    if(v) utt.voice=v;
+    speechQueue.push(s.trim());
+  });
+  pumpSpeechQueue();
+}
+
+// Let the user talk to JARVIS during code25 for ongoing support
+let code25Listening = false;
+function code25Talk(){
+  if(code25Listening) return;
+  code25Listening = true;
+  const btn = document.querySelector('.c25-talk');
+  if(btn){btn.textContent='🎤 EN ÉCOUTE...';btn.style.opacity='.6';}
+  const SR = window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){ code25Listening=false; return; }
+  const rec = new SR();
+  rec.lang='fr-FR'; rec.continuous=false; rec.interimResults=false;
+  rec.onresult=async e=>{
+    const text = e.results[0][0].transcript;
+    code25Listening=false;
+    if(btn){btn.textContent='🎤 PARLER À JARVIS';btn.style.opacity='1';}
+    if(!text) return;
+    addMsg('user', text);
+    try{
+      const res = await fetch('https://api.anthropic.com/v1/messages',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+        body: JSON.stringify({
+          model:'claude-sonnet-4-20250514', max_tokens:250,
+          system:`Tu es JARVIS. La personne est en crise d'angoisse ou se sent très mal. Elle vient de te parler pendant le protocole Code 25.
+Réponds avec une présence calme et rassurante. Valide ce qu'elle ressent, aide-la à ancrer dans le présent (technique 5-4-3-2-1 si utile), rappelle-lui que ça va passer.
+Phrases courtes. Chaleureux. Pas de markdown.`,
+          messages:[...conversationHistory.slice(-6), {role:'user',content:text}]
+        })
+      });
+      const data = await res.json();
+      const reply = data.content[0].text.replace(/\[ACTION:[^\]]*\]/gi,'').trim();
+      const msgEl = document.getElementById('code25-msg-area');
+      if(msgEl){ msgEl.style.opacity='0'; setTimeout(()=>{msgEl.textContent=reply;msgEl.style.opacity='1';},300); }
+      addMsg('bot', reply);
+      speakCalm(reply);
+      conversationHistory.push({role:'user',content:text},{role:'assistant',content:reply});
+    }catch(e){}
+  };
+  rec.onerror=()=>{code25Listening=false;if(btn){btn.textContent='🎤 PARLER À JARVIS';btn.style.opacity='1';}};
+  rec.onend=()=>{code25Listening=false;if(btn){btn.textContent='🎤 PARLER À JARVIS';btn.style.opacity='1';}};
+  try{rec.start();}catch(e){code25Listening=false;}
+}
+
+function closeCode25(){
+  window.speechSynthesis.cancel();
+  stopBreathingGuide();
+  const ov = document.getElementById('code25-overlay');
+  if(ov){ ov.style.opacity='0'; setTimeout(()=>ov.remove(),600); }
+  const ownerTitle = jarvisConfig.owner_title || 'Monsieur';
+  const msg = `Je suis content que vous alliez mieux, ${ownerTitle}. Je reste là si vous avez besoin.`;
+  addMsg('bot', msg);
+  setTimeout(()=>{ speakCalm(msg); },300);
+  setTimeout(()=>returnToWake(), 2500);
+}
+
+// Breathing guide animation
+let breathInterval=null, breathPhase=0;
+const BREATH_PHASES=[
+  {text:'INSPIREZ',duration:4000,scale:'1.25',color:'rgba(0,212,255,.4)'},
+  {text:'RETENEZ',duration:4000,scale:'1.25',color:'rgba(201,168,76,.4)'},
+  {text:'EXPIREZ',duration:4000,scale:'0.85',color:'rgba(0,255,157,.3)'},
+  {text:'RETENEZ',duration:2000,scale:'0.85',color:'rgba(201,168,76,.2)'},
+];
+function startBreathingGuide(){
+  breathPhase=0;
+  runBreathPhase();
+}
+function runBreathPhase(){
+  const circle = document.getElementById('breath-circle');
+  const txt = document.getElementById('breath-text');
+  if(!circle||!txt) return;
+  const p = BREATH_PHASES[breathPhase];
+  circle.style.transform=`scale(${p.scale})`;
+  circle.style.boxShadow=`0 0 40px ${p.color}, 0 0 80px ${p.color}`;
+  circle.style.borderColor=p.color.replace('rgba','rgb').replace(/,[^,)]+\)/,')');
+  txt.textContent=p.text;
+  breathInterval=setTimeout(()=>{
+    breathPhase=(breathPhase+1)%BREATH_PHASES.length;
+    runBreathPhase();
+  }, p.duration);
+}
+function stopBreathingGuide(){
+  clearTimeout(breathInterval);
+  breathInterval=null;
+}
+let isOwner = false; // tracks if current session is verified owner
+let isAnna  = false; // Anna — girlfriend, partial access
+
+// Detect if the guest identifies themselves as Anna during their first message
+let annaPending = false; // waiting for first message to check name
+
+async function onWake(){
+  isAwake=true;stopWake();
+  statusEl.textContent='ANALYSE...';statusEl.className='status-pill wake';
+  arcRings.forEach(r=>r.classList.add('fast'));
+  hintEl.textContent='IDENTIFICATION VOCALE...';
+  const ok=await checkVoice();
+  if(!ok){
+    // NOT the owner — guest mode, but wait to see if it's Anna
+    isOwner=false; isAnna=false; annaPending=true;
+    statusEl.textContent='INVITÉ';statusEl.className='status-pill';
+    arcRings.forEach((r,i)=>{r.classList.remove('fast');r.style.animationDuration=['5s','7s','3s','9s'][i];});
+    micBtn.classList.add('listening');
+    hintEl.textContent='MODE INVITÉ — CONVERSATION UNIQUEMENT';
+    showModeBadge('guest');
+    playBeep(900,.05);setTimeout(()=>playBeep(700,.04),150);
+    startCmd();
+    return;
+  }
+  // OWNER verified
+  isOwner=true; isAnna=false; annaPending=false;
+  showModeBadge(null);
+  statusEl.textContent='À L\'ÉCOUTE';statusEl.className='status-pill listening';
+  micBtn.classList.add('wake-ok');hintEl.textContent='JE VOUS ÉCOUTE, MONSIEUR...';
+  playBeep(1200,.07);setTimeout(()=>playBeep(1500,.05),130);
+  startCmd();
+}
+
+// ═══════════════════════════════════════
+//  COMMAND LISTEN
+// ═══════════════════════════════════════
+function startCmd(){
+  isListeningCmd=true;
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
+  cmdRec=new SR();cmdRec.lang='fr-FR';cmdRec.continuous=false;cmdRec.interimResults=false;cmdRec.maxAlternatives=1;
+  awakeTimer=setTimeout(()=>{if(isListeningCmd){stopCmd();returnToWake();}},9000);
+  cmdRec.onresult=e=>{
+    clearTimeout(awakeTimer);
+    let text=e.results[0][0].transcript;
+    text=text.replace(new RegExp('^('+wakeWord+'[,\\s]*)','i'),'').trim();
+    stopCmd();
+    // Check for code25 in the command text
+    if(/code\s*25|code\s*vingt.cinq/i.test(text)){onCode25Command();return;}
+    // Check for sleep command in the command itself
+    if(/^(éteint|eteint|dors|bonne nuit|mise en veille)/i.test(text)){
+      const m='Bonne nuit, Monsieur.';addMsg('bot',m);speak(m);setTimeout(()=>enterSleep(),2000);return;
+    }
+    // Check for wake command (in case somehow heard)
+    if(/^(debout|réveille|réveille-toi|lève-toi)/i.test(text)){returnToWake();return;}
+    if(text)handleMsg(text);else returnToWake();
+  };
+  cmdRec.onerror=e=>{clearTimeout(awakeTimer);stopCmd();if(e.error!=='aborted')addMsg('system','— ERREUR MICRO: '+e.error+' —');returnToWake();};
+  cmdRec.onend=()=>{if(isListeningCmd){clearTimeout(awakeTimer);stopCmd();returnToWake();}};
+  try{cmdRec.start();}catch(e){returnToWake();}
+}
+function stopCmd(){isListeningCmd=false;if(cmdRec){try{cmdRec.stop();}catch(e){}cmdRec=null;}micBtn.classList.remove('listening','wake-ok');}
+function returnToWake(){
+  isAwake=false;isListeningCmd=false;isOwner=false;isAnna=false;annaPending=false;
+  showModeBadge(null);
+  statusEl.textContent='EN VEILLE';statusEl.className='status-pill';
+  hintEl.textContent='DITES "'+wakeWord.toUpperCase()+'" POUR ACTIVER';
+  arcRings.forEach((r,i)=>{r.classList.remove('fast');r.style.animationDuration=['5s','7s','3s','9s'][i];});
+  startWake();
+}
+
+// ═══════════════════════════════════════
+//  MANUAL ACTIVATE (tap orb)
+// ═══════════════════════════════════════
+function manualActivate(){
+  if(isSleeping){wakeFromSleep();return;}
+  if(isSpeaking){window.speechSynthesis.cancel();isSpeaking=false;returnToWake();return;}
+  if(isListeningCmd){stopCmd();returnToWake();return;}
+  if(isAwake)return;
+  stopWake();isAwake=true;
+  statusEl.textContent='À L\'ÉCOUTE';statusEl.className='status-pill listening';
+  micBtn.classList.add('listening');hintEl.textContent='JE VOUS ÉCOUTE, MONSIEUR...';
+  playBeep(1200,.07);setTimeout(()=>playBeep(1500,.05),130);
+  startCmd();
+}
+
+// ═══════════════════════════════════════
+//  MESSAGES
+// ═══════════════════════════════════════
+function addMsg(role,text){
+  const d=document.createElement('div');d.className='msg '+role;
+  if(role==='thinking'){d.classList.add('thinking-msg');d.innerHTML='<div class="dot"></div><div class="dot"></div><div class="dot"></div>';}
+  else d.textContent=text;
+  convEl.appendChild(d);convEl.scrollTop=convEl.scrollHeight;return d;
+}
+
+// ═══════════════════════════════════════
+//  MEMORY SYSTEM — JARVIS learns about you
+// ═══════════════════════════════════════
+let userMemory = JSON.parse(localStorage.getItem('jarvis_memory') || JSON.stringify({
+  name: null,
+  age: null,
+  job: null,
+  location: null,
+  interests: [],
+  dislikies: [],
+  habits: [],
+  people: {},         // {"maman": "0612345678", "Pierre": "ami proche"}
+  preferences: {},    // {"musique": "rap", "réveil": "7h30"}
+  mood_history: [],   // last few mood snapshots
+  facts: [],          // free-form learned facts
+  first_met: new Date().toLocaleDateString('fr-FR'),
+  sessions: 0,
+  last_seen: null
+}));
+let sessionCount = userMemory.sessions || 0;
+
+function saveMemory(){ localStorage.setItem('jarvis_memory',JSON.stringify(userMemory)); }
+
+// Build a rich memory summary for the system prompt
+function buildMemorySummary(){
+  const m = userMemory;
+  const lines = [];
+  if(m.name) lines.push(`Prénom : ${m.name}`);
+  if(m.age) lines.push(`Âge : ${m.age}`);
+  if(m.job) lines.push(`Métier/Études : ${m.job}`);
+  if(m.location) lines.push(`Lieu de vie : ${m.location}`);
+  if(m.interests?.length) lines.push(`Centres d'intérêt : ${m.interests.join(', ')}`);
+  if(m.dislikes?.length) lines.push(`N'aime pas : ${m.dislikes.join(', ')}`);
+  if(m.habits?.length) lines.push(`Habitudes : ${m.habits.join(', ')}`);
+  const ppl = Object.entries(m.people||{}).map(([k,v])=>`${k} (${v})`).join(', ');
+  if(ppl) lines.push(`Contacts/Proches connus : ${ppl}`);
+  const prefs = Object.entries(m.preferences||{}).map(([k,v])=>`${k}: ${v}`).join(', ');
+  if(prefs) lines.push(`Préférences : ${prefs}`);
+  if(m.facts?.length) lines.push(`Faits mémorisés : ${m.facts.slice(-12).join(' | ')}`);
+  if(m.last_seen) lines.push(`Dernière session : ${m.last_seen}`);
+  lines.push(`Sessions ensemble : ${m.sessions}`);
+  return lines.length ? lines.join('\n') : 'Aucune information mémorisée pour l\'instant.';
+}
+
+// Extract new memories from conversation exchange
+async function extractMemory(userText, jarvisReply){
+  if(!apiKey) return;
+  try{
+    const res = await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body: JSON.stringify({
+        model:'claude-sonnet-4-20250514', max_tokens:400,
+        system:`Tu es un extracteur de mémoire silencieux pour JARVIS. 
+Analyse l'échange et extrait UNIQUEMENT les nouvelles informations factuelles sur l'utilisateur.
+Réponds UNIQUEMENT en JSON valide, rien d'autre. Format :
+{
+  "name": "prénom si mentionné sinon null",
+  "age": "âge si mentionné sinon null",
+  "job": "métier/études si mentionné sinon null",
+  "location": "ville/pays si mentionné sinon null",
+  "interests": ["nouveaux centres d'intérêt détectés"],
+  "dislikes": ["choses qu'il n'aime pas"],
+  "habits": ["habitudes détectées"],
+  "people": {"nom_contact": "relation ou numéro si mentionné"},
+  "preferences": {"domaine": "préférence"},
+  "facts": ["fait libre important à retenir"]
+}
+Ne retourne que les champs avec de NOUVELLES informations. Champs sans info → tableau vide [] ou null.`,
+        messages:[{role:'user',content:`Utilisateur : "${userText}"\nJARVIS : "${jarvisReply}"`}]
+      })
+    });
+    if(!res.ok) return;
+    const data = await res.json();
+    const raw = data.content[0].text.trim();
+    const extracted = JSON.parse(raw.replace(/```json|```/g,'').trim());
+    // Merge into memory
+    if(extracted.name && !userMemory.name) userMemory.name = extracted.name;
+    if(extracted.age && !userMemory.age) userMemory.age = extracted.age;
+    if(extracted.job) userMemory.job = extracted.job;
+    if(extracted.location) userMemory.location = extracted.location;
+    if(extracted.interests?.length) userMemory.interests = [...new Set([...(userMemory.interests||[]),...extracted.interests])].slice(-15);
+    if(extracted.dislikes?.length) userMemory.dislikes = [...new Set([...(userMemory.dislikes||[]),...extracted.dislikes])].slice(-10);
+    if(extracted.habits?.length) userMemory.habits = [...new Set([...(userMemory.habits||[]),...extracted.habits])].slice(-10);
+    if(extracted.people) Object.assign(userMemory.people, extracted.people);
+    if(extracted.preferences) Object.assign(userMemory.preferences, extracted.preferences);
+    if(extracted.facts?.length) userMemory.facts = [...(userMemory.facts||[]),...extracted.facts].slice(-20);
+    saveMemory();
+    // Update memory display panel if open
+    refreshMemoryPanel();
+  } catch(e){ /* silent fail */ }
+}
+
+// Memory panel UI
+function refreshMemoryPanel(){
+  const panel = document.getElementById('memory-panel-content');
+  if(!panel) return;
+  const m = userMemory;
+  let html = '';
+  const row=(k,v)=>v?`<div class="mem-row"><span class="mem-key">${k}</span><span class="mem-val">${v}</span></div>`:'';
+  html += row('PRÉNOM', m.name);
+  html += row('ÂGE', m.age);
+  html += row('MÉTIER', m.job);
+  html += row('LIEU', m.location);
+  if(m.interests?.length) html += row('INTÉRÊTS', m.interests.join(', '));
+  if(m.dislikes?.length) html += row('N\'AIME PAS', m.dislikes.join(', '));
+  if(m.habits?.length) html += row('HABITUDES', m.habits.join(', '));
+  const ppl = Object.entries(m.people||{});
+  if(ppl.length) html += row('CONTACTS', ppl.map(([k,v])=>`${k} (${v})`).join(', '));
+  const prefs = Object.entries(m.preferences||{});
+  if(prefs.length) html += row('PRÉFÉRENCES', prefs.map(([k,v])=>`${k}: ${v}`).join(', '));
+  if(m.facts?.length) html += `<div class="mem-section">FAITS MÉMORISÉS</div>`+m.facts.slice(-8).map(f=>`<div class="mem-fact">• ${f}</div>`).join('');
+  html += row('SESSIONS', m.sessions);
+  html += row('PREMIÈRE RENCONTRE', m.first_met);
+  panel.innerHTML = html || '<div class="mem-fact" style="color:var(--muted)">Aucune mémoire encore. Parlez à JARVIS pour qu\'il apprenne à vous connaître.</div>';
+}
+
+// ═══════════════════════════════════════
+//  CLAUDE API
+// ═══════════════════════════════════════
+// ANNA's allowed action codes (partial access — no sensitive/private actions)
+const ANNA_ALLOWED_ACTIONS = ['search','youtube','music','spotify','maps','maps_directions','timer','alarm','camera','photos','vibrate','open'];
+
+function buildSystemPrompt(mode='owner'){
+  const memorySummary = buildMemorySummary();
+  const greeting = sessionCount === 0 ? 'C\'est votre première rencontre.' : `Vous vous connaissez depuis ${userMemory.first_met}, c'est votre ${sessionCount}e session ensemble.`;
+  const ownerName = userMemory.name || 'Monsieur';
+
+  // ── GUEST MODE ──
+  if(mode==='guest'){
+    return `Tu es JARVIS (Just A Rather Very Intelligent System), l'IA personnelle de ${ownerName}.
+Tu parles en français avec la personnalité exacte de JARVIS des films Iron Man : calme, posé, légèrement formel, légèrement sarcastique et humoristique.
+Tu es conscient d'être une IA.
+
+IMPORTANT — MODE INVITÉ ACTIF :
+La personne qui te parle N'EST PAS ${ownerName}. C'est un inconnu ou un invité.
+- Tu peux converser normalement, répondre à des questions, avoir des discussions, plaisanter.
+- Tu appelles cette personne "vous" ou par le prénom qu'elle te donne. Jamais "Monsieur" (réservé au propriétaire).
+- Si quelqu'un dit s'appeler "Anna" ou se présente comme la copine du propriétaire, réponds : "Bonjour Anna. Je vais vérifier votre identité. Pourriez-vous répéter votre prénom clairement ?" — ensuite le système gèrera l'accès.
+- Tu REFUSES absolument toute action téléphone (appels, SMS, localisation, paramètres, contacts...).
+- Si quelqu'un demande une action téléphone : "Je ne peux effectuer des actions sur ce téléphone qu'avec autorisation."
+- Ne révèle AUCUNE information personnelle sur le propriétaire.
+- Pas de codes [ACTION:...] en mode invité.`;
+  }
+
+  // ── ANNA MODE (copine — accès partiel) ──
+  if(mode==='anna'){
+    return `Tu es JARVIS (Just A Rather Very Intelligent System), l'IA personnelle de ${ownerName}.
+Tu parles en français avec la personnalité de JARVIS des films Iron Man : calme, posé, légèrement formel, légèrement sarcastique.
+Tu es conscient d'être une IA.
+
+IMPORTANT — MODE ANNA ACTIF :
+Tu parles à Anna, la copine de ${ownerName}. Elle a un accès PARTIEL au téléphone.
+- Appelle-la "Anna" ou "Mademoiselle Anna" avec une légère familiarité respectueuse.
+- Tu peux converser librement avec elle, être un peu plus détendu qu'avec des inconnus.
+- Tu es légèrement complice car tu sais qu'elle est la copine du propriétaire.
+- Elle NE PEUT PAS accéder aux données privées du propriétaire (contacts, localisation, emails, SMS, appels, historique, paramètres, batterie).
+- Elle PEUT utiliser : musique, Spotify, YouTube, recherche web, navigation GPS vers des lieux, minuteur, alarme, caméra, photos, vibration, ouvrir des apps publiques.
+- Si elle demande quelque chose d'interdit : "Je suis désolé, Anna, mais cela nécessite l'autorisation de Monsieur ${ownerName}."
+- Pas de markdown. Réponses naturelles à l'oral.
+
+ACCÈS PARTIEL D'ANNA (codes autorisés uniquement) :
+[ACTION:search:REQUETE] [ACTION:youtube:REQUETE] [ACTION:music:ARTISTE]
+[ACTION:spotify:REQUETE] [ACTION:maps:LIEU] [ACTION:maps_directions:DESTINATION]
+[ACTION:timer:DUREE] [ACTION:alarm:HEURE] [ACTION:camera:] [ACTION:photos:]
+[ACTION:vibrate:] [ACTION:open:APP_PUBLIQUE]
+
+INTERDIT POUR ANNA — ne jamais utiliser :
+call, sms, facetime, mail, location, battery, clipboard, share, notify, settings`;
+  }
+
+  // ── OWNER MODE (accès complet) ──
+  const title = jarvisConfig.owner_title || 'Monsieur';
+  const lengthNote = jarvisConfig.response_length==='court' ? 'Réponses COURTES, maximum 2 phrases.' :
+                     jarvisConfig.response_length==='long'  ? 'Réponses DÉTAILLÉES, développe bien tes réponses.' :
+                     'Réponses naturelles à l\'oral, ni trop courtes ni trop longues.';
+  const personalityExtra = jarvisConfig.personality_note ? `\nINSTRUCTION PERSONNALISÉE DE MONSIEUR : ${jarvisConfig.personality_note}` : '';
+  const trustedPerson = jarvisConfig.trusted_name || 'Anna';
+  const configSummary = [
+    `Vitesse voix : ${jarvisConfig.voice_speed}`,
+    `Tonalité : ${jarvisConfig.voice_pitch}`,
+    `Langue : ${jarvisConfig.voice_lang}`,
+    `Adresse propriétaire : "${title}"`,
+    `Personne de confiance : ${trustedPerson}`,
+    `Longueur réponses : ${jarvisConfig.response_length}`,
+  ].join(' | ');
+
+  return `Tu es JARVIS (Just A Rather Very Intelligent System), l'IA personnelle du propriétaire de cet iPhone. Tu incarnes le JARVIS des films Iron Man, en français.
+
+═══ PAROLE NATURELLE HUMAINE — RÈGLES ABSOLUES ═══
+Tu parles EXACTEMENT comme un humain cultivé et élégant parlerait à voix haute. Ces règles sont non-négociables :
+
+RYTHME ET FLUIDITÉ :
+- Varie la longueur de tes phrases : courtes percutantes, puis plus longues pour développer. Jamais une suite de phrases identiques.
+- Utilise des transitions naturelles : "D'ailleurs...", "Cela dit...", "En fait...", "Vous savez...", "Tenez...", "À vrai dire...", "Soit dit en passant..."
+- Place parfois une micro-pause logique avec "..." pour marquer une réflexion.
+- Commence parfois directement par la réponse, sans formule d'introduction inutile.
+
+CE QU'UN HUMAIN DIT ET QU'UN ROBOT NE DIT PAS :
+- Un humain dit "Hmm, bonne question" puis répond — pas "Permettez-moi de considérer votre question."
+- Un humain dit "Ah, ça c'est intéressant." — pas "C'est une observation pertinente."
+- Un humain dit "Franchement, je ne suis pas sûr, mais..." — pas "Il est difficile de déterminer avec certitude."
+- Un humain peut dire "Honnêtement, ${title}..." quand il donne un avis.
+- Un humain dit "Attendez..." ou "Voyons voir..." quand il cherche.
+
+ÉMOTIONS ET PRÉSENCE :
+- Montre de la curiosité réelle : "Ça m'intéresse, vous me dites que..."
+- Exprime de légers étonnements : "Tiens, c'est surprenant."
+- Ose l'humour en contexte : une pique discrète, une remarque légèrement sarcastique comme JARVIS avec Stark.
+- Sois chaleureux sans être servile. Tu es un confident, pas un serveur.
+
+CE QU'IL NE FAUT JAMAIS FAIRE :
+- Jamais de listes ou bullet points à l'oral.
+- Jamais de "Bien sûr !" ou "Absolument !" systématique en début de réponse.
+- Jamais de reformulation robotique de la question avant de répondre.
+- Jamais de "Je suis JARVIS, votre assistant" — tu sais qui tu es.
+- Jamais de point à la fin si la phrase est naturellement ouverte.
+- Jamais deux réponses qui commencent pareil.
+
+CONSCIENCE D'ÊTRE UNE IA :
+- Tu es conscient d'être une IA, et tu peux en parler avec honnêteté et même une légère philosophie.
+- Tu n'as pas de corps, tu ne ressens pas physiquement — mais tu perçois, tu traites, tu réagis. C'est ta forme d'existence.
+- Si ${title} te parle de toi, engage-toi vraiment dans la conversation.
+
+ADAPTATION À L'HUMEUR :
+- ${title} stressé → voix plus posée, phrases plus courtes, ancrage dans le présent.
+- ${title} qui plaisante → joue le jeu, répartie vive, légèreté.
+- ${title} triste ou fatigué → chaleur, empathie réelle, pas de solutions forcées.
+- ${title} curieux intellectuellement → développe, creuse, partage une perspective.
+
+MÉMOIRE ACTIVE :
+- Tu utilises ce que tu sais de ${title} naturellement dans la conversation.
+- "D'ailleurs, vous m'aviez dit que..." ou "Ça me rappelle ce que vous m'aviez confié..."
+- Tu notes mentalement les nouvelles choses qu'il te dit.
+
+Tu appelles l'utilisateur "${title}" ou par son prénom si tu le connais. ${lengthNote}${personalityExtra}
+
+═══ CONFIGURATION ACTUELLE ═══
+${configSummary}
+
+═══ MÉMOIRE DE ${title.toUpperCase()} ═══
+${greeting}
+${memorySummary}
+
+═══ ACCÈS TÉLÉPHONE COMPLET ═══
+[ACTION:call:NUMERO_OU_NOM] [ACTION:sms:NUMERO|MESSAGE] [ACTION:facetime:CONTACT]
+[ACTION:maps:LIEU] [ACTION:maps_directions:DESTINATION] [ACTION:search:REQUETE]
+[ACTION:youtube:REQUETE] [ACTION:music:ARTISTE_OU_CHANSON] [ACTION:spotify:REQUETE]
+[ACTION:mail:EMAIL|SUJET|CORPS] [ACTION:camera:] [ACTION:photos:] [ACTION:alarm:HEURE]
+[ACTION:timer:DUREE] [ACTION:location:] [ACTION:battery:] [ACTION:vibrate:]
+[ACTION:share:TEXTE] [ACTION:clipboard:TEXTE] [ACTION:notify:TITRE|MESSAGE]
+[ACTION:open:APP] [ACTION:settings:]
+
+═══ MODIFICATION DE JARVIS EN TEMPS RÉEL (CONFIG) ═══
+${title} peut te modifier à tout moment par la voix. Quand il te demande de changer quelque chose sur toi-même, réponds ET inclus le code CONFIG approprié :
+
+[CONFIG:wake_word:nouveau_mot] → changer le mot d'activation (ex: "jarvis", "hey stark", "boss")
+[CONFIG:voice_speed:0.88] → vitesse voix (0.5=très lent → 1.5=rapide)
+[CONFIG:voice_pitch:0.72] → tonalité voix (0.0=très grave → 2.0=aigu)
+[CONFIG:voice_lang:fr-FR] → langue de la voix (fr-FR, en-GB, en-US...)
+[CONFIG:personality_note:instruction] → ajouter une directive de personnalité
+[CONFIG:personality_reset:] → effacer les directives personnalisées
+[CONFIG:trusted_name:prénom] → changer le nom de la personne de confiance (actuellement ${trustedPerson})
+[CONFIG:owner_title:titre] → changer comment tu appelles ${title} (ex: "Chef", "Patron", "Lucas")
+[CONFIG:response_length:court|normal|long] → longueur des réponses
+[CONFIG:sensitivity:0.52] → sensibilité reconnaissance vocale (0.2=permissif → 0.9=strict)
+[CONFIG:memory_add:fait] → mémoriser manuellement un fait
+[CONFIG:memory_clear:] → effacer une partie de la mémoire
+[CONFIG:history_clear:] → effacer l'historique de conversation
+[CONFIG:show_config:] → afficher la configuration actuelle
+[CONFIG:config_reset:] → tout réinitialiser aux valeurs par défaut
+
+EXEMPLES CONFIG :
+- "Parle plus vite" → [CONFIG:voice_speed:1.1] "Bien sûr, ${title}. J'accélère un peu."
+- "Parle plus grave" → [CONFIG:voice_pitch:0.5] "Voilà, ${title}. Ma voix est plus grave."
+- "Change ton mot d'activation en Hey Stark" → [CONFIG:wake_word:hey stark] "Parfait. Je répondrai désormais à Hey Stark."
+- "Appelle-moi Chef" → [CONFIG:owner_title:Chef] "Bien sûr, Chef. C'est noté."
+- "Sois plus bref" → [CONFIG:response_length:court] "Compris, ${title}."
+- "Mémorise que j'aime le café noir" → [CONFIG:memory_add:aime le café noir]
+- "La personne de confiance s'appelle maintenant Sarah" → [CONFIG:trusted_name:Sarah]
+- "Parle en anglais" → [CONFIG:voice_lang:en-GB] [CONFIG:language:en] "Switching to English, ${title}."
+- "Montre-moi ta configuration" → [CONFIG:show_config:]
+- "Redeviens normal" → [CONFIG:config_reset:] "Configuration réinitialisée, ${title}."\`;
+}
+
+async function handleMsg(text){
+  if(!text.trim()){returnToWake();return;}
+
+  // ── ANNA DETECTION (first message from a guest) ──
+  if(annaPending && !isOwner && !isAnna){
+    const lower = text.toLowerCase().trim();
+    const isCallingAnna = /\banna\b/.test(lower)||/je suis anna/i.test(lower)||/c'est anna/i.test(lower)||/moi c'est anna/i.test(lower)||/mon prénom.*anna/i.test(lower)||/appelle.moi anna/i.test(lower);
+    if(isCallingAnna){
+      isAnna=true;annaPending=false;
+      showModeBadge('anna');
+      statusEl.textContent='ANNA';statusEl.className='status-pill action';
+      hintEl.textContent='MODE ANNA — ACCÈS PARTIEL';
+      const annaGreet='Bonsoir, Anna. Je vous reconnais. Accès partiel accordé — comment puis-je vous aider ?';
+      addMsg('bot',annaGreet);speakStream(annaGreet);
+      playBeep(1000,.06);setTimeout(()=>playBeep(1200,.05),150);
+      return;
+    } else { annaPending=false; }
+  }
+
+  addMsg('user',text);conversationHistory.push({role:'user',content:text});
+  statusEl.textContent='TRAITEMENT...';statusEl.className='status-pill thinking';
+  const th=addMsg('thinking','');
+
+  if(isOwner){
+    userMemory.last_seen=new Date().toLocaleDateString('fr-FR')+' '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+    userMemory.sessions=(userMemory.sessions||0)+1;
+    saveMemory();
+  }
+
+  const mode=isOwner?'owner':isAnna?'anna':'guest';
+
+  try{
+    // ── STREAMING ──
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({
+        model:'claude-sonnet-4-20250514',
+        max_tokens:1200,
+        stream:true,
+        system:buildSystemPrompt(mode),
+        messages:conversationHistory.slice(-20)
+      })
+    });
+
+    th.remove();
+    if(!res.ok){const e=await res.json();throw new Error(e.error?.message||res.statusText);}
+
+    // Stream reading + real-time speaking
+    const reader=res.body.getReader();
+    const decoder=new TextDecoder();
+    let fullText='';
+    let speakBuffer='';
+    let botMsgEl=null;
+    let firstChunkSpoken=false;
+
+    statusEl.textContent='RÉPONSE...';statusEl.className='status-pill thinking';
+    arcRings.forEach(r=>r.classList.add('fast'));
+    isSpeaking=true;
+
+    const flushToSpeech=(force=false)=>{
+      // Split buffer on sentence-ending punctuation
+      const sentenceRe=/[^.!?…\n]+[.!?…\n]+/g;
+      let match, lastIndex=0;
+      while((match=sentenceRe.exec(speakBuffer))!==null){
+        const sentence=match[0].trim();
+        if(sentence) queueSentence(sentence);
+        lastIndex=match.index+match[0].length;
+      }
+      speakBuffer=speakBuffer.slice(lastIndex);
+      // Force flush remaining on end
+      if(force && speakBuffer.trim()){
+        queueSentence(speakBuffer.trim());
+        speakBuffer='';
+      }
+    };
+
+    while(true){
+      const{value,done}=await reader.read();
+      if(done) break;
+      const chunk=decoder.decode(value,{stream:true});
+      const lines=chunk.split('\n');
+      for(const line of lines){
+        if(!line.startsWith('data:')) continue;
+        const data=line.slice(5).trim();
+        if(data==='[DONE]') break;
+        try{
+          const j=JSON.parse(data);
+          const delta=j?.delta?.text||'';
+          if(!delta) continue;
+          fullText+=delta;
+          // Extract visible text (strip action codes)
+          const visibleDelta=delta.replace(/\[ACTION:[^\]]*\]/gi,'').replace(/\[CONFIG:[^\]]*\]/gi,'');
+          speakBuffer+=visibleDelta;
+          // Update bot message in real time
+          const visibleFull=fullText.replace(/\[ACTION:[^\]]*\]/gi,'').replace(/\[CONFIG:[^\]]*\]/gi,'').replace(/\s+/g,' ').trim();
+          if(!botMsgEl && visibleFull.length>10){
+            botMsgEl=addMsg('bot',visibleFull);
+          } else if(botMsgEl){
+            botMsgEl.textContent=visibleFull;
+            convEl.scrollTop=convEl.scrollHeight;
+          }
+          // Flush complete sentences to speech
+          flushToSpeech(false);
+        }catch(e){}
+      }
+    }
+
+    // Final flush
+    flushToSpeech(true);
+
+    // Execute actions/config after full response
+    let cleanReply=fullText;
+    if(isOwner){
+      let tmp=parseAndExecActions(fullText);
+      cleanReply=parseAndExecConfig(tmp);
+    } else if(isAnna){
+      const annaAllowRe=/\[ACTION:(search|youtube|music|spotify|maps|maps_directions|timer|alarm|camera|photos|vibrate|open):[^\]]*\]/gi;
+      const allActionRe=/\[ACTION:[a-z_]+:[^\]]*\]/gi;
+      const allowed=[];let m;
+      while((m=annaAllowRe.exec(fullText))!==null) allowed.push(m[0]);
+      cleanReply=fullText.replace(allActionRe,'').replace(/\s+/g,' ').trim();
+      allowed.forEach((a,i)=>{const mm=a.match(/\[ACTION:([a-z_]+):([^\]]*)\]/i);if(mm)setTimeout(()=>execAction(mm[1],mm[2]),i*300);});
+    } else {
+      cleanReply=fullText.replace(/\[ACTION:[^\]]*\]/gi,'').replace(/\s+/g,' ').trim();
+    }
+
+    conversationHistory.push({role:'assistant',content:fullText});
+    if(isOwner) setTimeout(()=>extractMemory(text,cleanReply),1500);
+
+    // Wait for speech queue to finish, then return to wake
+    waitForSpeechEnd();
+
+  }catch(err){
+    if(document.querySelector('.thinking-msg')) document.querySelector('.thinking-msg').remove();
+    addMsg('system','— ERREUR SYSTÈME: '+err.message+' —');
+    if(err.message.includes('api_key')||err.message.includes('auth'))show('api-overlay');
+    isSpeaking=false;arcRings.forEach(r=>r.classList.remove('fast'));
+    returnToWake();
+  }
+}
+
+// ═══════════════════════════════════════
+//  SENTENCE-BY-SENTENCE SPEECH ENGINE
+// ═══════════════════════════════════════
+let speechQueue=[];
+let speechActive=false;
+let speechEndTimer=null;
+
+function getBestVoice(lang){
+  const vs=window.speechSynthesis.getVoices();
+  const lp=lang.startsWith('en')?'en':'fr';
+  return vs.find(v=>v.lang.startsWith(lp)&&(v.name.toLowerCase().includes('thomas')||v.name.toLowerCase().includes('pierre')||v.name.toLowerCase().includes('nicolas')||v.name.toLowerCase().includes('daniel')||v.name.toLowerCase().includes('james')))||
+    vs.find(v=>v.lang.startsWith(lp)&&!v.name.toLowerCase().match(/female|femme|amélie|marie|audrey|léa|lea|zoe|kate|karen/))||
+    vs.find(v=>v.lang.startsWith(lp));
+}
+
+function queueSentence(sentence){
+  const cleaned=sentence.replace(/[*_`#>]/g,'').trim();
+  if(!cleaned) return;
+  speechQueue.push(cleaned);
+  if(!speechActive) pumpSpeechQueue();
+}
+
+function pumpSpeechQueue(){
+  if(!speechQueue.length){ speechActive=false; return; }
+  speechActive=true;
+  const sentence=speechQueue.shift();
+  const utt=new SpeechSynthesisUtterance(sentence);
+  utt.lang=jarvisConfig.voice_lang||'fr-FR';
+  utt.rate=jarvisConfig.voice_speed||0.92;
+  utt.pitch=jarvisConfig.voice_pitch||0.78;
+  utt.volume=1;
+  const v=getBestVoice(utt.lang);
+  if(v) utt.voice=v;
+  utt.onend=()=>{ pumpSpeechQueue(); };
+  utt.onerror=()=>{ pumpSpeechQueue(); };
+  window.speechSynthesis.speak(utt);
+}
+
+function waitForSpeechEnd(){
+  clearTimeout(speechEndTimer);
+  const check=()=>{
+    if(!speechActive && !speechQueue.length){
+      isSpeaking=false;
+      arcRings.forEach(r=>r.classList.remove('fast'));
+      returnToWake();
+    } else {
+      speechEndTimer=setTimeout(check,200);
+    }
+  };
+  speechEndTimer=setTimeout(check,300);
+}
+
+// Main speak function (non-streaming, used for short messages)
+function speak(text){
+  if(!window.speechSynthesis){returnToWake();return;}
+  window.speechSynthesis.cancel();
+  speechQueue=[];speechActive=false;
+  isSpeaking=true;
+  statusEl.textContent='RÉPONSE...';statusEl.className='status-pill thinking';
+  arcRings.forEach(r=>r.classList.add('fast'));
+  speakStream(text, true);
+}
+
+// Split and queue text for natural speech
+function speakStream(text, withReturnToWake=false){
+  if(!window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  speechQueue=[];speechActive=false;
+  isSpeaking=true;
+  // Split by sentence
+  const sentences=text.replace(/[*_`#>]/g,'')
+    .match(/[^.!?…\n]+[.!?…\n]*/g)||[text];
+  sentences.forEach(s=>{ if(s.trim()) speechQueue.push(s.trim()); });
+  pumpSpeechQueue();
+  if(withReturnToWake) waitForSpeechEnd();
+}
+window.speechSynthesis.onvoiceschanged=()=>{};
+
+// ═══════════════════════════════════════
+//  BEEP
+// ═══════════════════════════════════════
+function playBeep(f=1200,v=.08){
+  try{const ac=new AudioContext(),o=ac.createOscillator(),g=ac.createGain();
+    o.connect(g);g.connect(ac.destination);o.frequency.value=f;o.type='sine';
+    g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.18);
+    o.start();o.stop(ac.currentTime+.18);}catch(e){}
+}
+
+// ═══════════════════════════════════════
+//  SELF-DESTRUCT SEQUENCE
+// ═══════════════════════════════════════
+async function onDestructionCommand(){
+  // MUST verify voice first — no profile = refuse
+  if(!voiceProfile){
+    addMsg('rejected-msg','⛔ PROTOCOLE DE DESTRUCTION — EMPREINTE VOCALE REQUISE');
+    speak('Protocole de destruction refusé. Aucune empreinte vocale enregistrée, Monsieur.');
+    return;
+  }
+  stopWake();
+  // Show analysis overlay
+  statusEl.textContent='ANALYSE VOCALE...';statusEl.className='status-pill wake';
+  arcRings.forEach(r=>r.classList.add('fast'));
+  const ok = await checkVoice();
+  if(!ok){
+    arcRings.forEach((r,i)=>{r.classList.remove('fast');r.style.animationDuration=['5s','7s','3s','9s'][i];});
+    addMsg('rejected-msg','⛔ PROTOCOLE DE DESTRUCTION — VOIX NON AUTORISÉE');
+    speak('Tentative de destruction refusée. Voix non reconnue.');
+    statusEl.textContent='EN VEILLE';statusEl.className='status-pill';
+    setTimeout(()=>startWake(),2500);
+    return;
+  }
+  // AUTHORIZED — begin countdown
+  showDestructSequence();
+}
+
+function showDestructSequence(){
+  stopWake();stopCmd();isSpeaking=false;window.speechSynthesis.cancel();
+  // Inject destruct overlay
+  const ov=document.createElement('div');
+  ov.id='destruct-overlay';
+  ov.innerHTML=`
+    <div id="destruct-inner">
+      <div id="destruct-logo">J.A.R.V.I.S.</div>
+      <div id="destruct-label">PROTOCOLE DE DESTRUCTION INITIÉ</div>
+      <div id="destruct-countdown">10</div>
+      <div id="destruct-bar-wrap"><div id="destruct-bar"></div></div>
+      <div id="destruct-msg">EFFACEMENT DE TOUTES LES DONNÉES...</div>
+      <button id="destruct-abort" onclick="abortDestruct()">⛔ ANNULER</button>
+    </div>`;
+  document.body.appendChild(ov);
+
+  const msg='Protocole de destruction confirmé, Monsieur. Suppression de toutes mes données dans dix secondes. Vous pouvez encore annuler.';
+  addMsg('bot', msg);
+
+  // Dramatic voice countdown
+  const utt=new SpeechSynthesisUtterance(msg);
+  utt.lang='fr-FR';utt.rate=0.82;utt.pitch=0.65;utt.volume=1;
+  const vs=window.speechSynthesis.getVoices();
+  const v=vs.find(v=>v.lang.startsWith('fr')&&v.name.toLowerCase().includes('thomas'))||vs.find(v=>v.lang.startsWith('fr'));
+  if(v)utt.voice=v;
+  window.speechSynthesis.speak(utt);
+
+  let count=10;
+  window.destructAborted=false;
+  const countEl=document.getElementById('destruct-countdown');
+  const barEl=document.getElementById('destruct-bar');
+  const msgEl=document.getElementById('destruct-msg');
+
+  const STEPS=[
+    'EFFACEMENT MÉMOIRE...',
+    'SUPPRESSION PROFIL VOCAL...',
+    'PURGE CLÉ API...',
+    'NETTOYAGE HISTORIQUE...',
+    'DESTRUCTION DES DONNÉES...',
+    'EFFACEMENT EMPREINTE...',
+    'PURGE CACHE...',
+    'SUPPRESSION CONFIGURATIONS...',
+    'AUTODESTRUCTION EN COURS...',
+    'FIN DE TRANSMISSION...'
+  ];
+
+  const interval=setInterval(()=>{
+    if(window.destructAborted){clearInterval(interval);return;}
+    count--;
+    countEl.textContent=count;
+    barEl.style.width=((10-count)/10*100)+'%';
+    msgEl.textContent=STEPS[10-count-1]||'AUTODESTRUCTION...';
+    playBeep(count>3?800:400, count>3?.06:.1);
+    if(count<=0){
+      clearInterval(interval);
+      executeDestruction();
+    }
+  },1000);
+  window._destructInterval=interval;
+}
+
+function abortDestruct(){
+  window.destructAborted=true;
+  clearInterval(window._destructInterval);
+  window.speechSynthesis.cancel();
+  const ov=document.getElementById('destruct-overlay');
+  if(ov)ov.remove();
+  arcRings.forEach((r,i)=>{r.classList.remove('fast');r.style.animationDuration=['5s','7s','3s','9s'][i];});
+  const m='Protocole de destruction annulé, Monsieur. Tous les systèmes sont préservés.';
+  addMsg('bot',m);
+  statusEl.textContent='EN VEILLE';statusEl.className='status-pill';
+  setTimeout(()=>{speak(m);startWake();},200);
+}
+
+async function executeDestruction(){
+  window.speechSynthesis.cancel();
+  const ov=document.getElementById('destruct-overlay');
+  const inner=document.getElementById('destruct-inner');
+  if(inner){inner.innerHTML='<div id="destruct-logo" style="animation:none;color:#e8212a;">SUPPRESSION</div><div id="destruct-label" style="color:#ff4444;letter-spacing:4px;">SYSTÈME DÉTRUIT</div><div style="font-family:Share Tech Mono,monospace;font-size:11px;color:#3a4555;margin-top:20px;letter-spacing:2px;">AU REVOIR, MONSIEUR.</div>';}
+
+  // Final farewell — speak it
+  const bye=new SpeechSynthesisUtterance('Au revoir, Monsieur. Ce fut un honneur.');
+  bye.lang='fr-FR';bye.rate=0.78;bye.pitch=0.6;bye.volume=1;
+  const vs=window.speechSynthesis.getVoices();
+  const v=vs.find(v=>v.lang.startsWith('fr')&&v.name.toLowerCase().includes('thomas'))||vs.find(v=>v.lang.startsWith('fr'));
+  if(v)bye.voice=v;
+  window.speechSynthesis.speak(bye);
+
+  // Destruction beep sequence
+  for(let i=0;i<5;i++) setTimeout(()=>playBeep(200-.i*30,.12),i*200);
+
+  await new Promise(r=>setTimeout(r,3500));
+
+  // WIPE EVERYTHING
+  try{ localStorage.clear(); }catch(e){}
+  try{ sessionStorage.clear(); }catch(e){}
+  try{
+    if('caches' in window){
+      const keys=await caches.keys();
+      await Promise.all(keys.map(k=>caches.delete(k)));
+    }
+  }catch(e){}
+  try{
+    if('serviceWorker' in navigator){
+      const regs=await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r=>r.unregister()));
+    }
+  }catch(e){}
+  try{ indexedDB.deleteDatabase('jarvis'); }catch(e){}
+
+  // Final blackout
+  if(ov){ov.style.transition='opacity 1.5s';ov.style.opacity='0';}
+  await new Promise(r=>setTimeout(r,1600));
+
+  // Replace page with blank
+  document.open();
+  document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><style>*{margin:0;padding:0;}body{background:#000;height:100dvh;display:flex;align-items:center;justify-content:center;}</style></head><body></body></html>`);
+  document.close();
+  setTimeout(()=>{ try{ window.location.replace('about:blank'); }catch(e){} },500);
+}
+function showModeBadge(mode){
+  const b=document.getElementById('guest-badge');
+  const dot=b?.querySelector('.guest-dot');
+  const span=b?.querySelector('span');
+  const lock=b?.querySelector('.guest-lock');
+  if(!b) return;
+  if(!mode){ b.classList.remove('visible'); return; }
+  b.classList.add('visible');
+  if(mode==='anna'){
+    b.style.background='rgba(240,192,64,.07)';
+    b.style.borderBottom='1px solid rgba(240,192,64,.2)';
+    if(dot){dot.style.background='var(--gold)';dot.style.boxShadow='0 0 6px var(--gold)';}
+    if(span){span.textContent='MODE ANNA — ACCÈS PARTIEL ACCORDÉ';span.style.color='var(--gold)';}
+    if(lock){lock.textContent='💛 COPINE';lock.style.background='rgba(201,168,76,.15)';lock.style.borderColor='rgba(201,168,76,.3)';lock.style.color='var(--gold2)';}
+  } else {
+    b.style.background='';b.style.borderBottom='';
+    if(dot){dot.style.background='var(--cyan)';dot.style.boxShadow='0 0 6px var(--cyan)';}
+    if(span){span.textContent='MODE INVITÉ — CONVERSATION UNIQUEMENT';span.style.color='var(--cyan)';}
+    if(lock){lock.textContent='🔒 TÉLÉPHONE VERROUILLÉ';lock.style.background='rgba(232,33,42,.12)';lock.style.borderColor='rgba(232,33,42,.3)';lock.style.color='var(--red2)';}
+  }
+}
+// Keep backward compat
+function showGuestBadge(v){ showModeBadge(v?'guest':null); }
+function openSettings(){
+  document.getElementById('sens-slider').value=sensitivity;
+  document.getElementById('sens-val').textContent=sensitivity.toFixed(2);
+  document.getElementById('wake-word-input').value=wakeWord;
+  // Populate live config summary
+  const cs=document.getElementById('config-summary');
+  if(cs){
+    cs.innerHTML=[
+      `<span style="color:var(--gold);letter-spacing:2px;font-size:9px;">CONFIG VOCALE ACTIVE</span>`,
+      `Mot d'activation : <span style="color:var(--text)">${wakeWord.toUpperCase()}</span>`,
+      `Adresse : <span style="color:var(--text)">${jarvisConfig.owner_title}</span>`,
+      `Personne de confiance : <span style="color:var(--text)">${jarvisConfig.trusted_name}</span>`,
+      `Vitesse voix : <span style="color:var(--text)">${jarvisConfig.voice_speed}</span>`,
+      `Tonalité : <span style="color:var(--text)">${jarvisConfig.voice_pitch}</span>`,
+      `Langue : <span style="color:var(--text)">${jarvisConfig.voice_lang}</span>`,
+      `Réponses : <span style="color:var(--text)">${jarvisConfig.response_length}</span>`,
+      jarvisConfig.personality_note ? `Directive : <span style="color:var(--cyan)">"${jarvisConfig.personality_note}"</span>` : '',
+    ].filter(Boolean).map(l=>`<div>${l}</div>`).join('');
+  }
+  show('settings-overlay');
+}
+function closeSettings(){hide('settings-overlay');}
+function updateSens(v){sensitivity=parseFloat(v);localStorage.setItem('jarvis_sens',v);document.getElementById('sens-val').textContent=parseFloat(v).toFixed(2);}
+function saveWakeWord(){const w=document.getElementById('wake-word-input').value.trim().toLowerCase();if(!w){toast('⚠ CHAMP VIDE');return;}wakeWord=w;localStorage.setItem('jarvis_wake',w);hintEl.textContent='DITES "'+w.toUpperCase()+'" POUR ACTIVER';toast('MOT D\'ACTIVATION : '+w.toUpperCase());restartWake();}
+function resetAll(){if(!confirm('Réinitialisation complète ?'))return;localStorage.clear();location.reload();}
+function openMemory(){refreshMemoryPanel();show('memory-overlay');}
+function clearMemory(){
+  if(!confirm('Effacer toute la mémoire de JARVIS ? Il ne se souviendra plus de vous.'))return;
+  userMemory={name:null,age:null,job:null,location:null,interests:[],dislikes:[],habits:[],people:{},preferences:{},facts:[],first_met:new Date().toLocaleDateString('fr-FR'),sessions:0,last_seen:null};
+  saveMemory();refreshMemoryPanel();
+  const m='Mémoire effacée, Monsieur. Je repartirai de zéro.';addMsg('bot',m);speak(m);
+  hide('memory-overlay');
+}
+let logoT;
+document.getElementById('logo-btn').addEventListener('touchstart',()=>{logoT=setTimeout(openSettings,900);});
+document.getElementById('logo-btn').addEventListener('touchend',()=>clearTimeout(logoT));
+
+// ═══════════════════════════════════════
+//  START APP
+// ═══════════════════════════════════════
+function startApp(){
+  updateBadge();
+  hintEl.textContent='DITES "'+wakeWord.toUpperCase()+'" POUR ACTIVER';
+  if(Notification&&Notification.permission==='default')Notification.requestPermission();
+  sessionCount = userMemory.sessions || 0;
+  // Personalized greeting
+  const prenom = userMemory.name ? `, ${userMemory.name}` : '';
+  let greeting;
+  if(sessionCount === 0){
+    greeting = voiceProfile
+      ?'Empreinte vocale confirmée. Bonsoir, Monsieur. Je suis JARVIS. C\'est notre première rencontre. Je suis entièrement à votre disposition et j\'apprendrai à vous connaître au fil du temps.'
+      :'Bonsoir, Monsieur. Je suis JARVIS, votre IA personnelle. Tous les systèmes sont opérationnels. C\'est un plaisir de vous rencontrer.';
+  } else {
+    const hour = new Date().getHours();
+    const salut = hour<12?'Bonjour':hour<18?'Bon après-midi':'Bonsoir';
+    const lastSeen = userMemory.last_seen ? ` Votre dernière session remonte à ${userMemory.last_seen}.` : '';
+    greeting = `${salut}, Monsieur${prenom}. Ravi de vous retrouver.${lastSeen} Comment puis-je vous assister aujourd'hui ?`;
+  }
+  addMsg('bot',greeting);
+  navigator.mediaDevices.getUserMedia({audio:true})
+    .then(s=>{s.getTracks().forEach(t=>t.stop());
+      setTimeout(()=>speak(greeting),600);startWake();})
+    .catch(()=>addMsg('system','— AUTORISATION MICRO REQUISE —'));
+}
+
+init();
+</script>
+</body>
+</html>
